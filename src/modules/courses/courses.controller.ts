@@ -46,7 +46,7 @@ export class CoursesController {
 
   @Public()
   @Get('catalog')
-  @ApiOperation({ summary: 'Public astronomy course catalog' })
+  @ApiOperation({ summary: 'Public physics module catalog' })
   publicCatalog(@Query() query: PaginationQueryDto) {
     return this.coursesService.listPublicCourses(query);
   }
@@ -124,7 +124,7 @@ export class CoursesController {
 
   @Roles(Role.Student)
   @Post(':id/enroll')
-  @ApiOperation({ summary: 'Enroll current student in a published astronomy course' })
+  @ApiOperation({ summary: 'Enroll current student in a published physics course' })
   enroll(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', MongooseObjectIdPipe) id: string,

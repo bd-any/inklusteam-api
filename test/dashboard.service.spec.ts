@@ -5,11 +5,17 @@ describe('DashboardService', () => {
     const studentId = '507f1f77bcf86cd799439099';
     const groupModel = {
       find: jest.fn().mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          lean: jest.fn().mockResolvedValue([]),
+        }),
         lean: jest.fn().mockResolvedValue([]),
       }),
     };
     const enrollmentModel = {
       find: jest.fn().mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          lean: jest.fn().mockResolvedValue([]),
+        }),
         lean: jest.fn().mockResolvedValue([]),
       }),
     };

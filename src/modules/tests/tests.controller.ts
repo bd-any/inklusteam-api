@@ -70,14 +70,14 @@ export class TestsController {
 
   @Roles(Role.Student)
   @Get('diagnostics/entry')
-  @ApiOperation({ summary: 'Entry astronomy diagnostic test' })
+  @ApiOperation({ summary: 'Entry physics diagnostic test' })
   entryDiagnostic() {
     return this.testsService.getEntryDiagnostic();
   }
 
   @Roles(Role.Student)
   @Post('diagnostics/entry')
-  @ApiOperation({ summary: 'Submit entry diagnostic test and return weak topics' })
+  @ApiOperation({ summary: 'Submit entry physics diagnostic test and return weak topics' })
   submitEntryDiagnostic(
     @Body() dto: SubmitDiagnosticDto,
     @CurrentUser() user: AuthenticatedUser,

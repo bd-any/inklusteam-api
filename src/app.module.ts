@@ -28,7 +28,6 @@ import { TestsModule } from './modules/tests/tests.module';
 import { SupportChatModule } from './modules/support-chat/support-chat.module';
 import { LabsModule } from './modules/labs/labs.module';
 import { PortfolioModule } from './modules/portfolio/portfolio.module';
-import { CertificatesModule } from './modules/certificates/certificates.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
 import { ModerationModule } from './modules/moderation/moderation.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
@@ -97,7 +96,6 @@ import { PlatformModule } from './modules/platform/platform.module';
     SupportChatModule,
     LabsModule,
     PortfolioModule,
-    CertificatesModule,
     MonitoringModule,
     ModerationModule,
     AnalyticsModule,

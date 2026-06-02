@@ -77,13 +77,106 @@ import {
 } from './modules/notifications/schemas/notification.schema';
 import { AuditLog, AuditLogDocument } from './modules/audit/schemas/audit-log.schema';
 
+const physicsTopics = [
+  {
+    number: 16,
+    title: 'Harakat va uning turlari',
+    description: 'Harakatni masofa, vaqt, tezlik va grafiklar orqali tahlil qilish.',
+    labType: 'motion-graphs',
+  },
+  {
+    number: 17,
+    title: 'Kuch va uning turlari',
+    description: 'Og‘irlik, elastiklik, ishqalanish va muvozanat kuchlarini ajratish.',
+    labType: 'force-balance',
+  },
+  {
+    number: 18,
+    title: 'Energiya va uning turlari',
+    description: 'Kinetik, potensial va elektr energiyasi almashinuvi.',
+    labType: 'energy-transfer',
+  },
+  {
+    number: 19,
+    title: 'Mexanik tebranishlar va to‘lqinlar',
+    description: 'Amplituda, davr, chastota va to‘lqin uzunligini modellashtirish.',
+    labType: 'waves',
+  },
+  {
+    number: 20,
+    title: 'Statika va gidrostatika',
+    description: 'Muvozanat, bosim, Arximed kuchi va suyuqlikdagi kuchlar.',
+    labType: 'hydrostatics',
+  },
+  {
+    number: 21,
+    title: 'Moddaning agregat holatlari',
+    description: 'Qattiq, suyuq, gaz va plazma holatlarini zarracha modeli bilan tushuntirish.',
+    labType: 'matter-states',
+  },
+  {
+    number: 22,
+    title: 'Suyuqliklarning sirt xossalari',
+    description: 'Sirt tarangligi, namlanish va kapillyarlik hodisalari.',
+    labType: 'surface-tension',
+  },
+  {
+    number: 23,
+    title: 'Elektr maydoni',
+    description: 'Zaryadlar, maydon chiziqlari va potensial farq tushunchasi.',
+    labType: 'electric-field',
+  },
+  {
+    number: 24,
+    title: 'Elektr toki va uning qonunlari',
+    description: 'Tok kuchi, kuchlanish, qarshilik va Om qonunini tajriba bilan tekshirish.',
+    labType: 'ohms-law',
+  },
+  {
+    number: 25,
+    title: 'Magnit maydoni',
+    description: 'Magnit maydon chiziqlari, elektromagnit va tokning magnit ta’siri.',
+    labType: 'magnetic-field',
+  },
+  {
+    number: 26,
+    title: 'Muqobil energiya manbalari',
+    description: 'Quyosh va boshqa energiya manbalarining samaradorligini solishtirish.',
+    labType: 'solar-battery',
+  },
+  {
+    number: 27,
+    title: 'Geometrik optika',
+    description: 'Yorug‘likning qaytishi, sinishi, linza va tasvir hosil bo‘lishi.',
+    labType: 'lens-power',
+  },
+  {
+    number: 28,
+    title: 'To‘lqin optikasi',
+    description: 'Interferensiya, difraksiya va yorug‘likning to‘lqin xossalari.',
+    labType: 'wave-optics',
+  },
+  {
+    number: 29,
+    title: 'Atom va yadro tuzilishi',
+    description: 'Atom modeli, yadro tarkibi, izotop va radioaktivlik asoslari.',
+    labType: 'radiation-dose',
+  },
+  {
+    number: 30,
+    title: 'Zanjir reaksiyalar',
+    description: 'Yadro bo‘linishi, zanjir reaksiya shartlari va xavfsizlik konteksti.',
+    labType: 'chain-reaction',
+  },
+];
+
 async function ensureDemoFiles(): Promise<void> {
-  const materialPath = join(process.cwd(), 'uploads', 'materials', 'astro-kuzatuv-qollanma.txt');
+  const materialPath = join(process.cwd(), 'uploads', 'materials', 'om-qonuni-qollanma.txt');
   const packagePath = join(process.cwd(), 'uploads', 'packages', 'demo-package.zip');
 
   await fs.mkdir(join(process.cwd(), 'uploads', 'materials'), { recursive: true });
   await fs.mkdir(join(process.cwd(), 'uploads', 'packages'), { recursive: true });
-  await fs.writeFile(materialPath, 'InkluSteam.uz kuzatuv qo\'llanmasi', 'utf8');
+  await fs.writeFile(materialPath, 'InkluSteam.uz Om qonuni virtual laboratoriya qo‘llanmasi', 'utf8');
   await fs.writeFile(packagePath, 'PK\x03\x04demo', 'utf8');
 }
 
@@ -168,100 +261,153 @@ async function bootstrap(): Promise<void> {
     const adminPassword = process.env.ADMIN_PASSWORD ?? password;
 
     const admin = await usersService.createUser({
-      firstName: 'Admin',
-      lastName: 'User',
+      firstName: 'Platforma',
+      lastName: 'Administratori',
       email: adminEmail,
       password: adminPassword,
       roles: [Role.Admin],
       isSystemAdmin: true,
     });
     const teacher = await usersService.createUser({
-      firstName: 'Teacher',
-      lastName: 'User',
+      firstName: 'Fizika',
+      lastName: 'O‘qituvchisi',
       email: 'teacher@inklusteam.uz',
       password,
       roles: [Role.Teacher],
     });
     const student = await usersService.createUser({
-      firstName: 'Student',
-      lastName: 'User',
+      firstName: 'Talaba',
+      lastName: 'Namuna',
       email: 'student@inklusteam.uz',
       password,
       roles: [Role.Student],
     });
+    const methodist = await usersService.createUser({
+      firstName: 'Inkluziv',
+      lastName: 'Metodist',
+      email: 'methodist@inklusteam.uz',
+      password,
+      roles: [Role.Methodist],
+    });
+    const expert = await usersService.createUser({
+      firstName: 'Ilmiy',
+      lastName: 'Ekspert',
+      email: 'expert@inklusteam.uz',
+      password,
+      roles: [Role.Expert],
+    });
+    const moderator = await usersService.createUser({
+      firstName: 'AI',
+      lastName: 'Moderator',
+      email: 'moderator@inklusteam.uz',
+      password,
+      roles: [Role.Moderator],
+    });
 
     const course = await courseModel.create({
-      title: 'Astronomiya asoslari',
-      slug: 'astronomiya-asoslari',
+      title: 'Ikkinchi semestr fizika modullari',
+      slug: 'ikkinchi-semestr-fizika-modullari',
       description:
-        'Quyosh tizimi, osmon koordinatalari va kuzatuv ko‘nikmalari bo‘yicha mikro-o‘quv kursi.',
-      tags: ['astronomiya', 'quyosh-tizimi', 'uzbek'],
-      difficultyLevel: 'beginner',
-      estimatedDurationMinutes: 180,
+        '16-30 mavzular bo‘yicha virtual laboratoriya, STEAM topshiriq, inkluziv moslashtirish va qisqa monitoringga tayangan fizika kursi.',
+      tags: ['fizika', 'virtual-laboratoriya', 'inkluziv-ta’lim', 'steam'],
+      difficultyLevel: 'intermediate',
+      estimatedDurationMinutes: 900,
       mediaType: 'mixed',
       locale: 'uz',
       teacherId: teacher._id,
-      assignedTeacherIds: [teacher._id],
+      assignedTeacherIds: [teacher._id, methodist._id, expert._id],
       publishStatus: PublishStatus.Published,
       publishedAt: new Date(),
       createdBy: teacher._id,
       updatedBy: teacher._id,
     });
 
-    const courseModule = await moduleModel.create({
-      courseId: course._id,
-      title: 'Quyosh tizimi va kuzatuvlar',
-      description: 'Oy fazalari, sayyoralar va osmon jismlarini kuzatish asoslari.',
-      order: 1,
-      estimatedDurationMinutes: 90,
-      publishStatus: PublishStatus.Published,
-      createdBy: teacher._id,
-      updatedBy: teacher._id,
-    });
+    let courseModule: CourseModuleEntityDocument | null = null;
+    let lesson: LessonDocument | null = null;
+    let microLesson1: MicroLessonDocument | null = null;
+    let microLesson2: MicroLessonDocument | null = null;
 
-    const lesson = await lessonModel.create({
-      courseId: course._id,
-      moduleId: courseModule._id,
-      title: 'Oy fazalari va kuzatuv',
-      description: 'Oy fazalarining paydo bo‘lish sabablari va kuzatuv tartibi.',
-      content: 'Oy, Yer va Quyosh geometriyasi asosida fazalarni tushuntirish.',
-      order: 1,
-      tags: ['oy', 'kuzatuv'],
-      difficultyLevel: 'beginner',
-      estimatedDurationMinutes: 30,
-      mediaType: 'video',
-      publishStatus: PublishStatus.Published,
-      createdBy: teacher._id,
-      updatedBy: teacher._id,
-    });
+    for (const [index, topic] of physicsTopics.entries()) {
+      const moduleDoc = await moduleModel.create({
+        courseId: course._id,
+        title: `${topic.number}. ${topic.title}`,
+        subject: 'Fizika',
+        description: topic.description,
+        content: [
+          `${topic.title} mavzusi nazariya, STEAM faoliyati, virtual laboratoriya va inkluziv moslashtirish bilan o‘rganiladi.`,
+          'Har bir 5-10 daqiqalik segmentda vaqt, urinish, xato, yordamdan foydalanish va refleksiya qayd qilinadi.',
+          'AI tavsiyalari faqat draft hisoblanadi; yakuniy baho o‘qituvchi yoki ekspert tomonidan tasdiqlanadi.',
+        ].join('\n\n'),
+        homework: 'Mavzu bo‘yicha qisqa refleksiya, bitta hisoblash savoli va moslashtirilgan topshiriq variantini tayyorlang.',
+        order: index + 1,
+        estimatedDurationMinutes: 60,
+        publishStatus: PublishStatus.Published,
+        createdBy: teacher._id,
+        updatedBy: teacher._id,
+      });
 
-    const microLesson1 = await microLessonModel.create({
-      courseId: course._id,
-      moduleId: courseModule._id,
-      lessonId: lesson._id,
-      title: '5 daqiqalik oy fazasi mashqi',
-      description: 'Tezkor kuzatuv mashqi',
-      content: 'Oy fazasini rasm va sana asosida aniqlash',
-      order: 1,
-      estimatedDurationMinutes: 5,
-      publishStatus: PublishStatus.Published,
-      createdBy: teacher._id,
-      updatedBy: teacher._id,
-    });
+      const lessonDoc = await lessonModel.create({
+        courseId: course._id,
+        moduleId: moduleDoc._id,
+        title: `${topic.title}: nazariya va virtual tajriba`,
+        description: topic.description,
+        content: [
+          `Nazariya: ${topic.description}`,
+          `STEAM faoliyat: ${topic.title} bo‘yicha hayotiy muammoni model qiling.`,
+          `Virtual lab: ${topic.labType} topshirig‘ida parametrlarni o‘zgartirib natijani yozing.`,
+          'Inkluziv moslashtirish: yuqori kontrast, yozma ko‘rsatma, kam animatsiya va soddalashtirilgan interfeysdan foydalaning.',
+        ].join('\n\n'),
+        homework: 'Natijani jadval, grafik yoki audio o‘rnini bosuvchi yozma izoh shaklida topshiring.',
+        order: 1,
+        tags: ['fizika', topic.labType, 'inkluziv'],
+        difficultyLevel: 'intermediate',
+        estimatedDurationMinutes: 35,
+        mediaType: 'mixed',
+        publishStatus: PublishStatus.Published,
+        createdBy: teacher._id,
+        updatedBy: teacher._id,
+      });
 
-    const microLesson2 = await microLessonModel.create({
-      courseId: course._id,
-      moduleId: courseModule._id,
-      lessonId: lesson._id,
-      title: 'Oy fazalari bo‘yicha mini test',
-      description: 'Qisqa tekshiruv',
-      content: 'Oy fazalari va kuzatuvga oid savollar',
-      order: 2,
-      estimatedDurationMinutes: 7,
-      publishStatus: PublishStatus.Published,
-      createdBy: teacher._id,
-      updatedBy: teacher._id,
-    });
+      const [firstMicroLesson, secondMicroLesson] = await microLessonModel.create([
+        {
+          courseId: course._id,
+          moduleId: moduleDoc._id,
+          lessonId: lessonDoc._id,
+          title: `${topic.title} bo‘yicha 5 daqiqalik faollik`,
+          description: 'Qisqa nazorat va refleksiya segmenti',
+          content: 'Asosiy tushunchani bitta misol, bitta savol va bitta refleksiya bilan mustahkamlang.',
+          order: 1,
+          estimatedDurationMinutes: 5,
+          publishStatus: PublishStatus.Published,
+          createdBy: teacher._id,
+          updatedBy: teacher._id,
+        },
+        {
+          courseId: course._id,
+          moduleId: moduleDoc._id,
+          lessonId: lessonDoc._id,
+          title: `${topic.title} mikro-quiz`,
+          description: 'Qisqa tekshiruv',
+          content: 'Mavzu bo‘yicha 3-5 ta savol va o‘z-o‘zini baholash bloki.',
+          order: 2,
+          estimatedDurationMinutes: 7,
+          publishStatus: PublishStatus.Published,
+          createdBy: teacher._id,
+          updatedBy: teacher._id,
+        },
+      ]);
+
+      if (index === 0) {
+        courseModule = moduleDoc;
+        lesson = lessonDoc;
+        microLesson1 = firstMicroLesson;
+        microLesson2 = secondMicroLesson;
+      }
+    }
+
+    if (!courseModule || !lesson || !microLesson1 || !microLesson2) {
+      throw new Error('Physics seed modules were not created');
+    }
 
     await enrollmentModel.create({
       courseId: course._id,
@@ -306,13 +452,13 @@ async function bootstrap(): Promise<void> {
 
     const baseUrl = process.env.STORAGE_PUBLIC_BASE_URL ?? 'http://localhost:7000';
     const storedMaterialFile = await storedFileModel.create({
-      originalName: 'astro-kuzatuv-qollanma.txt',
-      safeFileName: 'astro-kuzatuv-qollanma.txt',
+      originalName: 'om-qonuni-qollanma.txt',
+      safeFileName: 'om-qonuni-qollanma.txt',
       extension: '.txt',
       mimeType: 'text/plain',
-      size: 32,
-      storageKey: 'materials/astro-kuzatuv-qollanma.txt',
-      url: `${baseUrl}/uploads/materials/astro-kuzatuv-qollanma.txt`,
+      size: 58,
+      storageKey: 'materials/om-qonuni-qollanma.txt',
+      url: `${baseUrl}/uploads/materials/om-qonuni-qollanma.txt`,
       storageDriver: 'local',
       uploadedBy: teacher._id,
       relatedType: 'material',
@@ -322,8 +468,8 @@ async function bootstrap(): Promise<void> {
     });
 
     await materialModel.create({
-      title: 'Kuzatuv qo‘llanmasi',
-      description: 'Oy fazalarini kuzatish uchun qisqa ko‘rsatma',
+      title: 'Om qonuni virtual laboratoriya qo‘llanmasi',
+      description: 'Kuchlanish, tok kuchi va qarshilikni o‘lchash uchun qisqa ko‘rsatma',
       fileId: storedMaterialFile._id,
       fileUrl: storedMaterialFile.url,
       storagePath: storedMaterialFile.storageKey,
@@ -345,9 +491,9 @@ async function bootstrap(): Promise<void> {
 
     const aiChat = await aiChatModel.create({
       userId: student._id,
-      title: 'Astronomiya bo‘yicha yordam',
+      title: 'Fizika bo‘yicha AI yordam',
       contextType: AiChatContextType.StudentAssistant,
-      subject: 'Oy fazalari',
+      subject: 'Om qonuni',
       lastMessageAt: new Date(),
       createdBy: student._id,
       updatedBy: student._id,
@@ -358,7 +504,7 @@ async function bootstrap(): Promise<void> {
         chatId: aiChat._id,
         userId: student._id,
         role: AiMessageRole.User,
-        content: 'Oy fazalari nima uchun almashishini oddiy tushuntirib bering.',
+        content: 'Om qonunini sodda misol bilan tushuntirib bering.',
         createdBy: student._id,
         updatedBy: student._id,
       },
@@ -366,7 +512,7 @@ async function bootstrap(): Promise<void> {
         chatId: aiChat._id,
         userId: student._id,
         role: AiMessageRole.Assistant,
-        content: 'Oy fazalari Oy, Yer va Quyoshning o‘zaro joylashuvi o‘zgargani uchun almashadi.',
+        content: 'Om qonuniga ko‘ra qarshilik o‘zgarmasa, kuchlanish oshsa tok kuchi ham mutanosib oshadi.',
         model: 'openai/gpt-oss-120b:free',
         promptTokens: 25,
         candidateTokens: 40,
@@ -393,8 +539,8 @@ async function bootstrap(): Promise<void> {
     });
 
     const interactivePackage = await interactivePackageModel.create({
-      title: 'Oy fazalari bo‘yicha interaktiv mashq',
-      description: 'Virtual laboratoriya metadata namunasi',
+      title: 'Om qonuni bo‘yicha interaktiv mashq',
+      description: 'Virtual fizika laboratoriyasi metadata namunasi',
       packageType: InteractivePackageType.Scorm,
       fileId: storedPackageFile._id,
       fileUrl: storedPackageFile.url,
@@ -440,11 +586,11 @@ async function bootstrap(): Promise<void> {
     });
 
     const scenario = await scenarioModel.create({
-      title: 'Virtual laboratoriyada kuzatuv qarori',
-      description: 'Oy fazalarini tahlil qilish bo‘yicha mini ssenariy',
+      title: 'Virtual laboratoriyada moslashtirish qarori',
+      description: 'Om qonuni tajribasini inklyuziv moslashtirish bo‘yicha mini ssenariy',
       courseId: course._id,
       lessonId: lesson._id,
-      tags: ['astronomiya', 'virtual-lab'],
+      tags: ['fizika', 'virtual-lab', 'inkluziv'],
       isPublished: true,
       passingScore: 5,
       createdBy: teacher._id,
@@ -454,7 +600,7 @@ async function bootstrap(): Promise<void> {
     const startNode = await scenarioNodeModel.create({
       scenarioId: scenario._id,
       title: 'Boshlanish',
-      content: 'O‘quvchi oy fazasi bo‘yicha noto‘g‘ri xulosa chiqardi, qanday yo‘l tutasiz?',
+      content: 'O‘quvchi Om qonuni grafigida tok va kuchlanish bog‘lanishini chalkashtirdi. Qanday yordam berasiz?',
       nodeType: ScenarioNodeType.Start,
       order: 1,
       createdBy: teacher._id,
@@ -463,7 +609,7 @@ async function bootstrap(): Promise<void> {
     const endNode = await scenarioNodeModel.create({
       scenarioId: scenario._id,
       title: 'Yakun',
-      content: 'O‘quvchi kuzatuv jadvali yordamida fazani to‘g‘ri tushuntirdi.',
+      content: 'O‘quvchi jadval, grafik va qisqa izoh orqali bog‘lanishni tushuntirdi.',
       nodeType: ScenarioNodeType.End,
       order: 2,
       createdBy: teacher._id,
@@ -475,10 +621,10 @@ async function bootstrap(): Promise<void> {
     const choice = await scenarioChoiceModel.create({
       scenarioId: scenario._id,
       nodeId: startNode._id,
-      label: 'Kuzatuv jadvali bilan tushuntiraman',
+      label: 'Jadval va yuqori kontrast grafik bilan tushuntiraman',
       nextNodeId: endNode._id,
       scoreDelta: 7,
-      recommendation: 'Oy, Yer va Quyosh joylashuvini diagramma bilan bog‘lash foydali.',
+      recommendation: 'Tok-kuchlanish jadvali, grafik va formula bir xil ma’noni berishini bosqichma-bosqich ko‘rsating.',
       createdBy: teacher._id,
       updatedBy: teacher._id,
     });
@@ -493,8 +639,8 @@ async function bootstrap(): Promise<void> {
       pathChoiceIds: [choice._id],
       startedAt: new Date(Date.now() - 300_000),
       completedAt: new Date(),
-      finalFeedback: 'Siz kuzatuvga asoslangan maqbul qaror qabul qildingiz.',
-      recommendations: ['O‘quvchining javobini yana bir kuzatuv savoli bilan mustahkamlang.'],
+      finalFeedback: 'Siz moslashtirilgan ko‘rsatma orqali maqbul qaror qabul qildingiz.',
+      recommendations: ['O‘quvchining javobini yana bir 5 daqiqalik segment bilan mustahkamlang.'],
       createdBy: student._id,
       updatedBy: student._id,
     });
@@ -511,8 +657,8 @@ async function bootstrap(): Promise<void> {
 
     await noteModel.create({
       userId: student._id,
-      title: 'Muhim kuzatuv',
-      body: 'Oy fazasi Quyoshdan kelayotgan yorug‘lik ko‘rinishiga bog‘liq.',
+      title: 'Muhim formula',
+      body: 'Om qonuni: I = U / R. Qarshilik o‘zgarmasa, kuchlanish oshishi tok kuchini oshiradi.',
       courseId: course._id.toString(),
       lessonId: lesson._id.toString(),
       pinned: true,
@@ -522,15 +668,15 @@ async function bootstrap(): Promise<void> {
     });
 
     const assignment = await assignmentModel.create({
-      title: 'Oy fazalari kuzatuv hisoboti',
-      description: 'Bir haftalik kuzatuv jadvali va qisqa xulosa yozing.',
+      title: 'Om qonuni virtual laboratoriya hisoboti',
+      description: 'Kuchlanish va tok kuchi jadvalini to‘ldirib, grafik hamda qisqa xulosa yozing.',
       courseId: course._id,
       moduleId: courseModule._id,
       lessonId: lesson._id,
       teacherId: teacher._id,
       dueAt: new Date(Date.now() + 3 * 86_400_000),
       maxScore: 100,
-      rubric: [{ title: 'Aniqlik', description: 'Kuzatuv xulosasi dalil bilan asoslanishi kerak', weight: 70 }],
+      rubric: [{ title: 'Aniqlik', description: 'O‘lchov jadvali, grafik va xulosa dalil bilan asoslanishi kerak', weight: 70 }],
       allowedSubmissionTypes: ['text'],
       isPublished: true,
       createdBy: teacher._id,
@@ -540,7 +686,7 @@ async function bootstrap(): Promise<void> {
     await submissionModel.create({
       assignmentId: assignment._id,
       studentId: student._id,
-      textContent: '1-kun: Oy o‘suvchi hilol ko‘rinishida kuzatildi ...',
+      textContent: 'Kuchlanish 2 V dan 4 V ga oshirilganda tok kuchi ham mutanosib oshdi. Grafik to‘g‘ri chiziqqa yaqin.',
       links: [],
       fileIds: [],
       status: SubmissionStatus.Submitted,
@@ -554,7 +700,7 @@ async function bootstrap(): Promise<void> {
         userId: student._id,
         type: NotificationType.NewMaterial,
         title: 'Yangi material',
-        message: 'Kuzatuv qo‘llanmasi yuklandi',
+        message: 'Om qonuni virtual laboratoriya qo‘llanmasi yuklandi',
         data: { lessonId: lesson._id.toString() },
         createdBy: teacher._id,
         updatedBy: teacher._id,
@@ -574,6 +720,9 @@ async function bootstrap(): Promise<void> {
     console.log(`Admin: ${adminEmail} / ${adminPassword}`);
     console.log(`Teacher: teacher@inklusteam.uz / ${password}`);
     console.log(`Student: student@inklusteam.uz / ${password}`);
+    console.log(`Methodist: methodist@inklusteam.uz / ${password}`);
+    console.log(`Expert: expert@inklusteam.uz / ${password}`);
+    console.log(`Moderator: moderator@inklusteam.uz / ${password}`);
   } finally {
     await app.close();
   }

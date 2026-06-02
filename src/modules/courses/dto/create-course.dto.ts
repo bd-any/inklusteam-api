@@ -10,12 +10,12 @@ import {
 } from 'class-validator';
 
 export class CreateCourseDto {
-  @ApiProperty({ example: 'Astronomiya asoslari' })
+  @ApiProperty({ example: 'Ikkinchi semestr fizika modullari' })
   @IsString()
   @MaxLength(150)
   title!: string;
 
-  @ApiProperty({ example: 'astronomiya-asoslari' })
+  @ApiProperty({ example: 'ikkinchi-semestr-fizika-modullari' })
   @IsString()
   slug!: string;
 
@@ -23,7 +23,7 @@ export class CreateCourseDto {
   @IsString()
   description!: string;
 
-  @ApiPropertyOptional({ isArray: true, example: ['astronomiya', 'oy-fazalari'] })
+  @ApiPropertyOptional({ isArray: true, example: ['fizika', 'virtual-laboratoriya'] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })

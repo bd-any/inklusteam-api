@@ -20,7 +20,7 @@ export class LabsController {
   @Post('reports')
   @UseInterceptors(FileInterceptor('file', createUploadInterceptorOptions()))
   @ApiConsumes('multipart/form-data')
-  @ApiOperation({ summary: 'Submit astronomy lab report' })
+  @ApiOperation({ summary: 'Submit virtual physics lab report' })
   submit(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: SubmitLabReportDto,

@@ -7,11 +7,11 @@ export class SubmitLabReportDto {
   @IsMongoId()
   courseId?: string;
 
-  @ApiProperty({ example: 'Kepler qonunlari laboratoriya hisoboti' })
+  @ApiProperty({ example: 'Om qonuni laboratoriya hisoboti' })
   @IsString()
   title!: string;
 
-  @ApiProperty({ example: 'kepler_laws' })
+  @ApiProperty({ example: 'ohms_law' })
   @IsString()
   labType!: string;
 

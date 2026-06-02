@@ -84,10 +84,4 @@ export default () => ({
     vertexLocation: process.env.GEMINI_VERTEX_LOCATION ?? 'us-central1',
     vertexBaseUrl: process.env.GEMINI_VERTEX_BASE_URL ?? '',
   },
-  astroData: {
-    simbadBaseUrl: process.env.SIMBAD_BASE_URL ?? 'https://simbad.cds.unistra.fr/simbad',
-    nasaExoplanetBaseUrl:
-      process.env.NASA_EXOPLANET_BASE_URL ?? 'https://exoplanetarchive.ipac.caltech.edu',
-    sdssBaseUrl: process.env.SDSS_BASE_URL ?? 'https://skyserver.sdss.org',
-  },
 });

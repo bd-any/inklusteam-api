@@ -40,50 +40,50 @@ interface StudentTestState {
 
 const entryDiagnosticQuestions = [
   {
-    id: 'sky-motion-1',
-    topic: 'Osmon koordinatalari',
-    prompt: 'Yulduzning sutkalik ko‘rinma harakati asosan qaysi sabab bilan izohlanadi?',
+    id: 'motion-graph-1',
+    topic: 'Harakat va uning turlari',
+    prompt: 'Masofa-vaqt grafigida chiziq qiyaligi ortsa, jism haqida qanday xulosa qilinadi?',
     options: [
-      { key: 'A', text: 'Yerning o‘z o‘qi atrofida aylanishi' },
-      { key: 'B', text: 'Oyning Yer atrofida aylanishi' },
-      { key: 'C', text: 'Quyoshning galaktika atrofida aylanishi' },
-      { key: 'D', text: 'Atmosfera bosimining o‘zgarishi' },
+      { key: 'A', text: 'Tezlik ortadi' },
+      { key: 'B', text: 'Massa ortadi' },
+      { key: 'C', text: 'Zaryad kamayadi' },
+      { key: 'D', text: 'Bosim o‘zgarmaydi' },
     ],
     correctOption: 'A',
   },
   {
-    id: 'kepler-1',
-    topic: 'Kepler qonunlari',
-    prompt: 'Keplerning birinchi qonuniga ko‘ra sayyora orbitasi qanday shaklga yaqin?',
+    id: 'force-1',
+    topic: 'Kuch va uning turlari',
+    prompt: 'Jism tinch holatda turganda unga ta’sir qiluvchi kuchlar yig‘indisi qanday bo‘ladi?',
     options: [
-      { key: 'A', text: 'To‘g‘ri chiziq' },
-      { key: 'B', text: 'Ellips' },
-      { key: 'C', text: 'Parabola' },
-      { key: 'D', text: 'Kvadrat' },
+      { key: 'A', text: 'Doimo maksimal bo‘ladi' },
+      { key: 'B', text: 'Nolga teng bo‘ladi' },
+      { key: 'C', text: 'Faqat ishqalanishga bog‘liq' },
+      { key: 'D', text: 'Faqat og‘irlikka teng bo‘ladi' },
     ],
     correctOption: 'B',
   },
   {
-    id: 'photometry-1',
-    topic: 'Fotometriya',
-    prompt: 'Tranzit egri chizig‘idagi qisqa yorqinlik pasayishi nimani ko‘rsatishi mumkin?',
+    id: 'ohm-1',
+    topic: 'Elektr toki va uning qonunlari',
+    prompt: 'Om qonuniga ko‘ra qarshilik o‘zgarmasa, kuchlanish ikki baravar oshsa tok kuchi qanday o‘zgaradi?',
     options: [
-      { key: 'A', text: 'Teleskop fokusining yo‘qolishini' },
-      { key: 'B', text: 'Sayyora yulduz oldidan o‘tishini' },
-      { key: 'C', text: 'Yulduz massasi nolga tengligini' },
-      { key: 'D', text: 'Atmosferada bulut yo‘qligini' },
+      { key: 'A', text: 'Ikki baravar oshadi' },
+      { key: 'B', text: 'Ikki baravar kamayadi' },
+      { key: 'C', text: 'Nolga teng bo‘ladi' },
+      { key: 'D', text: 'O‘zgarmaydi' },
     ],
-    correctOption: 'B',
+    correctOption: 'A',
   },
   {
-    id: 'magnitude-1',
-    topic: 'Yulduz kattaligi',
-    prompt: 'Astronomik magnituda shkalasida kichikroq son odatda nimani bildiradi?',
+    id: 'lens-1',
+    topic: 'Geometrik optika',
+    prompt: 'Linzaning optik kuchi qaysi kattalik bilan teskari bog‘langan?',
     options: [
-      { key: 'A', text: 'Yorqinroq obyekt' },
-      { key: 'B', text: 'Sovuqqina obyekt' },
-      { key: 'C', text: 'Uzoqroq galaktika' },
-      { key: 'D', text: 'Kichikroq teleskop' },
+      { key: 'A', text: 'Fokus masofasi' },
+      { key: 'B', text: 'Jism massasi' },
+      { key: 'C', text: 'Suyuqlik bosimi' },
+      { key: 'D', text: 'Magnit induksiya' },
     ],
     correctOption: 'A',
   },
@@ -460,10 +460,10 @@ export class TestsService {
 
   getEntryDiagnostic() {
     return {
-      id: 'entry-astronomy-diagnostic',
-      title: 'Boshlang‘ich astronomiya diagnostikasi',
+      id: 'entry-physics-diagnostic',
+      title: 'Boshlang‘ich fizika diagnostikasi',
       description:
-        'Natija zaif mavzular va tavsiya etilgan takrorlash yo‘nalishlarini aniqlash uchun ishlatiladi.',
+        'Natija zaif mavzular, mos moslashtirish va 5-10 daqiqalik takrorlash yo‘nalishlarini aniqlash uchun ishlatiladi.',
       questions: entryDiagnosticQuestions.map((question) => ({
         id: question.id,
         topic: question.topic,
@@ -499,7 +499,7 @@ export class TestsService {
       actorId: actor.sub,
       action: 'diagnostic.entry.submitted',
       entity: 'Diagnostic',
-      entityId: 'entry-astronomy-diagnostic',
+      entityId: 'entry-physics-diagnostic',
       metadata: {
         score,
         weakTopics,
@@ -522,8 +522,8 @@ export class TestsService {
           }))
         : [
             {
-              topic: 'Umumiy astronomiya',
-              message: 'Natija yaxshi. Keyingi bosqichda fotometriya va ma’lumot tahliliga o‘ting.',
+              topic: 'Ikkinchi semestr fizikasi',
+              message: 'Natija yaxshi. Keyingi bosqichda virtual laboratoriya yoki STEAM topshirig‘iga o‘ting.',
             },
           ],
       pdfResultAvailable: false,

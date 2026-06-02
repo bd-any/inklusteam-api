@@ -1,6 +1,6 @@
 # InkluSteam.uz Backend
 
-Production-oriented NestJS modular monolith for the InkluSteam.uz astronomy education platform.
+Production-oriented NestJS modular monolith for the InkluSteam.uz inclusive STEAM physics education platform.
 
 ## Stack
 
@@ -119,9 +119,9 @@ docker compose exec api npm run seed
 - Teacher material library with upload/download/preview
 - AI monitoring, rule-based recommendations and teacher generators
 - Interactive package records and attempt/result tracking
-- Virtual lab and interactive astronomy simulator records
-- AstroData Hub query cache and normalized result endpoints
-- Portfolio, lab reports and certificates
+- Virtual physics lab and interactive package records
+- Platform topic, lab, adaptation, report and knowledge-base metadata
+- Portfolio and lab reports
 - Notes
 - Assignments and submissions
 - Notifications
@@ -259,8 +259,7 @@ Content-Type: application/json
 
 ## Notes
 
-- International astronomy data integrations are exposed through backend proxy/cache endpoints.
-- SIMBAD, NASA Exoplanet Archive and SDSS URLs can be configured through optional environment variables.
+- Optional legacy data-integration environment variables are accepted for compatibility but are not part of the active InkluSteam physics API surface.
 - S3 support is abstracted through the storage module.
 - Email-driven flows are intentionally removed; password reset is handled through administrator support.
 # inklusteam-api

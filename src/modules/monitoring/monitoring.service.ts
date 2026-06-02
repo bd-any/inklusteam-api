@@ -143,9 +143,9 @@ export class MonitoringService {
       : [
           {
             studentId: new Types.ObjectId(studentId),
-            title: 'Murakkab astronomik ma’lumot tahlili',
+            title: 'Murakkab fizika laboratoriyasi challenge',
             description:
-              'Natijalar barqaror. Fotometriya yoki ekzoplaneta tranzit egri chizig‘i bo‘yicha challenge bajarish mumkin.',
+              'Natijalar barqaror. Om qonuni, optik kuch yoki muqobil energiya laboratoriyasi bo‘yicha challenge bajarish mumkin.',
             topic: 'Challenge',
             source: 'rule_based',
             createdBy: new Types.ObjectId(studentId),
