@@ -282,28 +282,6 @@ async function bootstrap(): Promise<void> {
       password,
       roles: [Role.Student],
     });
-    const methodist = await usersService.createUser({
-      firstName: 'Inkluziv',
-      lastName: 'Metodist',
-      email: 'methodist@inklusteam.uz',
-      password,
-      roles: [Role.Methodist],
-    });
-    const expert = await usersService.createUser({
-      firstName: 'Ilmiy',
-      lastName: 'Ekspert',
-      email: 'expert@inklusteam.uz',
-      password,
-      roles: [Role.Expert],
-    });
-    const moderator = await usersService.createUser({
-      firstName: 'AI',
-      lastName: 'Moderator',
-      email: 'moderator@inklusteam.uz',
-      password,
-      roles: [Role.Moderator],
-    });
-
     const course = await courseModel.create({
       title: 'Ikkinchi semestr fizika modullari',
       slug: 'ikkinchi-semestr-fizika-modullari',
@@ -315,7 +293,7 @@ async function bootstrap(): Promise<void> {
       mediaType: 'mixed',
       locale: 'uz',
       teacherId: teacher._id,
-      assignedTeacherIds: [teacher._id, methodist._id, expert._id],
+      assignedTeacherIds: [teacher._id],
       publishStatus: PublishStatus.Published,
       publishedAt: new Date(),
       createdBy: teacher._id,
@@ -336,7 +314,7 @@ async function bootstrap(): Promise<void> {
         content: [
           `${topic.title} mavzusi nazariya, STEAM faoliyati, virtual laboratoriya va inkluziv moslashtirish bilan o‘rganiladi.`,
           'Har bir 5-10 daqiqalik segmentda vaqt, urinish, xato, yordamdan foydalanish va refleksiya qayd qilinadi.',
-          'AI tavsiyalari faqat draft hisoblanadi; yakuniy baho o‘qituvchi yoki ekspert tomonidan tasdiqlanadi.',
+          'AI tavsiyalari faqat draft hisoblanadi; yakuniy baho o‘qituvchi tomonidan tasdiqlanadi.',
         ].join('\n\n'),
         homework: 'Mavzu bo‘yicha qisqa refleksiya, bitta hisoblash savoli va moslashtirilgan topshiriq variantini tayyorlang.',
         order: index + 1,
@@ -720,9 +698,6 @@ async function bootstrap(): Promise<void> {
     console.log(`Admin: ${adminEmail} / ${adminPassword}`);
     console.log(`Teacher: teacher@inklusteam.uz / ${password}`);
     console.log(`Student: student@inklusteam.uz / ${password}`);
-    console.log(`Methodist: methodist@inklusteam.uz / ${password}`);
-    console.log(`Expert: expert@inklusteam.uz / ${password}`);
-    console.log(`Moderator: moderator@inklusteam.uz / ${password}`);
   } finally {
     await app.close();
   }

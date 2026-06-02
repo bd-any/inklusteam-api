@@ -15,21 +15,21 @@ import { ModerationStatus } from './schemas/moderation-item.schema';
 export class ModerationController {
   constructor(private readonly moderationService: ModerationService) {}
 
-  @Roles(Role.Moderator, Role.Admin)
+  @Roles(Role.Admin)
   @Get('queue')
   @ApiOperation({ summary: 'Comments/content moderation queue' })
   queue() {
     return this.moderationService.queue();
   }
 
-  @Roles(Role.Moderator, Role.Admin)
+  @Roles(Role.Admin)
   @Post('queue')
   @ApiOperation({ summary: 'Create moderation queue item' })
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateModerationItemDto) {
     return this.moderationService.create(dto, user.sub);
   }
 
-  @Roles(Role.Moderator, Role.Admin)
+  @Roles(Role.Admin)
   @Post(':id/approve')
   @ApiOperation({ summary: 'Approve moderated content' })
   approve(
@@ -40,7 +40,7 @@ export class ModerationController {
     return this.moderationService.review(id, ModerationStatus.Approved, dto, user.sub);
   }
 
-  @Roles(Role.Moderator, Role.Admin)
+  @Roles(Role.Admin)
   @Post(':id/reject')
   @ApiOperation({ summary: 'Reject moderated content' })
   reject(

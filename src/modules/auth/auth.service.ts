@@ -12,7 +12,7 @@ import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
 import { Model, Types } from 'mongoose';
 import { StringValue } from 'ms';
-import { Role } from '../../common/enums/role.enum';
+import { normalizeActiveRoles, Role } from '../../common/enums/role.enum';
 import { parseDurationToMilliseconds } from '../../common/utils/duration.util';
 import { AuditService } from '../audit/audit.service';
 import { UsersService } from '../users/users.service';
@@ -59,6 +59,16 @@ export class AuthService {
       email: user.email,
       roles: user.roles,
     };
+  }
+
+  private getActiveRolesOrThrow(roles: string[]): Role[] {
+    const activeRoles = normalizeActiveRoles(roles);
+
+    if (activeRoles.length === 0) {
+      throw new ForbiddenException('Bu rol tizimda faol emas');
+    }
+
+    return activeRoles;
   }
 
   private async createAccessToken(payload: TokenPayload): Promise<string> {
@@ -141,11 +151,12 @@ export class AuthService {
       isActive: true,
     });
 
+    const activeRoles = this.getActiveRolesOrThrow(user.roles);
     const tokens = await this.issueTokens(
       {
         id: user.id,
         email: user.email,
-        roles: user.roles,
+        roles: activeRoles,
       },
       context,
     );
@@ -155,7 +166,7 @@ export class AuthService {
       action: 'auth.register',
       entity: 'AuthSession',
       entityId: user.id,
-      metadata: { email: user.email, roles: user.roles },
+      metadata: { email: user.email, roles: activeRoles },
       ipAddress: context.ipAddress,
       userAgent: Array.isArray(context.userAgent)
         ? context.userAgent.join('; ')
@@ -179,11 +190,13 @@ export class AuthService {
       throw new ForbiddenException('Account is inactive');
     }
 
-    if (user.roles.includes(Role.Admin) && !this.isAdminEmail(user.email)) {
+    const activeRoles = this.getActiveRolesOrThrow(user.roles);
+
+    if (activeRoles.includes(Role.Admin) && !this.isAdminEmail(user.email)) {
       throw new ForbiddenException('Admin login is restricted');
     }
 
-    if (this.isAdminEmail(dto.email) && !user.roles.includes(Role.Admin)) {
+    if (this.isAdminEmail(dto.email) && !activeRoles.includes(Role.Admin)) {
       throw new ForbiddenException('Admin account is not synchronized');
     }
 
@@ -201,7 +214,7 @@ export class AuthService {
       {
         id: user.id,
         email: user.email,
-        roles: user.roles,
+        roles: activeRoles,
       },
       context,
     );
@@ -211,7 +224,7 @@ export class AuthService {
       action: 'auth.login',
       entity: 'AuthSession',
       entityId: user.id,
-      metadata: { email: user.email, roles: user.roles },
+      metadata: { email: user.email, roles: activeRoles },
       ipAddress: context.ipAddress,
       userAgent: Array.isArray(context.userAgent)
         ? context.userAgent.join('; ')
@@ -256,6 +269,7 @@ export class AuthService {
       }
 
       const user = await this.usersService.findByIdOrThrow(payload.sub);
+      const activeRoles = this.getActiveRolesOrThrow(user.roles);
       tokenRecord.revokedAt = new Date();
       tokenRecord.revokedReason = 'rotated';
       await tokenRecord.save();
@@ -264,7 +278,7 @@ export class AuthService {
         {
           id: user.id,
           email: user.email,
-          roles: user.roles,
+          roles: activeRoles,
         },
         context,
       );

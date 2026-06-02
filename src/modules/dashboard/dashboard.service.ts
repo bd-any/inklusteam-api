@@ -422,45 +422,6 @@ export class DashboardService {
     };
   }
 
-  async getModeratorDashboard() {
-    const [coursesCount, lessonsCount, usersCount] = await Promise.all([
-      this.courseModel.countDocuments({ deletedAt: null }),
-      this.lessonModel.countDocuments({ deletedAt: null }),
-      this.userModel.countDocuments({ deletedAt: null, isActive: true }),
-    ]);
-
-    return {
-      queueCount: 0,
-      complaintsCount: 0,
-      restrictedUsersCount: 0,
-      contentScope: {
-        coursesCount,
-        lessonsCount,
-        usersCount,
-      },
-      queue: [],
-    };
-  }
-
-  async getExpertDashboard() {
-    const [coursesCount, modulesCount, testsCount] = await Promise.all([
-      this.courseModel.countDocuments({ deletedAt: null }),
-      this.moduleModel.countDocuments({ deletedAt: null }),
-      this.courseTestModel.countDocuments({ deletedAt: null }),
-    ]);
-
-    return {
-      qualityAuditCount: coursesCount,
-      rubricApprovalCount: testsCount,
-      methodicalTemplateCount: modulesCount,
-      pilotAnalysis: [],
-      recommendations: [
-        'Har bir fizika modulida nazariya, virtual tajriba, mikro-quiz va refleksiya bosqichlari aniq ajratilsin.',
-        'AI yaratgan rubrika yoki tavsiya yakuniy baho sifatida ishlatilmasin; o‘qituvchi yoki ekspert tasdig‘i talab qilinsin.',
-      ],
-    };
-  }
-
   async getReportsDashboard() {
     const [coursesCount, enrollmentsCount, completedAttemptsCount] = await Promise.all([
       this.courseModel.countDocuments({ deletedAt: null }),
@@ -472,7 +433,7 @@ export class DashboardService {
     ]);
 
     return {
-      privacy: 'Aggregated report view. Student-level conclusions require teacher or expert confirmation.',
+      privacy: 'Aggregated report view. Student-level conclusions require teacher confirmation.',
       coursesCount,
       enrollmentsCount,
       completedAttemptsCount,

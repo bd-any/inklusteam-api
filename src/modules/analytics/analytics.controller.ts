@@ -10,14 +10,14 @@ import { AnalyticsService } from './analytics.service';
 export class AnalyticsController {
   constructor(private readonly analyticsService: AnalyticsService) {}
 
-  @Roles(Role.Admin, Role.Expert, Role.Methodist)
+  @Roles(Role.Admin)
   @Get()
   @ApiOperation({ summary: 'Aggregated platform analytics' })
   overview() {
     return this.analyticsService.overview();
   }
 
-  @Roles(Role.Admin, Role.Expert, Role.Methodist)
+  @Roles(Role.Admin)
   @Get('export.:format')
   @ApiOperation({ summary: 'CSV/XLSX export placeholder' })
   export(@Param('format') format: 'csv' | 'xlsx') {

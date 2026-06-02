@@ -5,5 +5,5 @@ export class ReviewModerationItemDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  moderatorNote?: string;
+  reviewNote?: string;
 }

@@ -50,7 +50,7 @@ async function bootstrap(): Promise<void> {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('InkluSteam.uz API')
-    .setDescription('Inclusive STEAM physics learning platform backend for InkluSteam.uz')
+    .setDescription('Digital education platform backend for InkluSteam.uz')
     .setVersion('1.0.0')
     .addBearerAuth()
     .build();

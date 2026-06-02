@@ -40,7 +40,7 @@ interface OpenRouterErrorPayload {
 export class OpenRouterService {
   private readonly logger = new Logger(OpenRouterService.name);
   private readonly defaultSystemInstruction =
-    'You are an inclusive STEAM physics assistant for InkluSteam.uz. Answer clearly in Uzbek Latin, never assign final grades, and keep teacher/expert approval required for final conclusions.';
+    'You are a InkluSteam.uz education assistant. Answer clearly in Uzbek Latin, never assign final grades, and keep teacher approval required for final conclusions.';
 
   constructor(
     private readonly httpService: HttpService,

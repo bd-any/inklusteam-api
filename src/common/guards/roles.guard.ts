@@ -8,6 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { AuthenticatedUser } from '../decorators/current-user.decorator';
+import { normalizeActiveRoles } from '../enums/role.enum';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -30,7 +31,13 @@ export class RolesGuard implements CanActivate {
       throw new UnauthorizedException('Authentication required');
     }
 
-    const hasRole = requiredRoles.some((role) => user.roles.includes(role));
+    const activeRoles = normalizeActiveRoles(user.roles);
+
+    if (activeRoles.length === 0) {
+      throw new ForbiddenException('Bu rol tizimda faol emas');
+    }
+
+    const hasRole = requiredRoles.some((role) => activeRoles.includes(role as (typeof activeRoles)[number]));
 
     if (!hasRole) {
       throw new ForbiddenException('Insufficient permissions');

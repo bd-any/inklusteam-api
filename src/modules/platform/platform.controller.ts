@@ -10,7 +10,7 @@ export class PlatformController {
   constructor(private readonly platformService: PlatformService) {}
 
   @Get('physics-topics')
-  @ApiOperation({ summary: 'Second-semester physics topic map for InkluSteam.uz' })
+  @ApiOperation({ summary: 'Topic map for InkluSteam.uz' })
   physicsTopics() {
     return this.platformService.getPhysicsTopics();
   }

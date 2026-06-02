@@ -46,7 +46,7 @@ export class ModerationService {
     }
 
     item.status = status;
-    item.moderatorNote = dto.moderatorNote;
+    item.reviewNote = dto.reviewNote;
     item.reviewedBy = new Types.ObjectId(actorId);
     item.reviewedAt = new Date();
     item.updatedBy = new Types.ObjectId(actorId);

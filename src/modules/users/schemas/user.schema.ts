@@ -23,7 +23,7 @@ export class User extends BaseSchema {
   @Prop({ required: true })
   passwordHash!: string;
 
-  @Prop({ type: [String], enum: Object.values(Role), default: [Role.Student] })
+  @Prop({ type: [String], default: [Role.Student] })
   roles!: Role[];
 
   @Prop({ required: false, trim: true })

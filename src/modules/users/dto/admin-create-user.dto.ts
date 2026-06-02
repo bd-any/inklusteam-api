@@ -4,19 +4,17 @@ import {
   IsArray,
   IsBoolean,
   IsEmail,
-  IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   MinLength,
 } from 'class-validator';
-import { Role } from '../../../common/enums/role.enum';
+import { ACTIVE_ROLES, Role } from '../../../common/enums/role.enum';
 
 const assignableRoles = [
   Role.Student,
   Role.Teacher,
-  Role.Methodist,
-  Role.Expert,
-  Role.Moderator,
+  Role.Admin,
 ] as const;
 
 export class AdminCreateUserDto {
@@ -41,7 +39,7 @@ export class AdminCreateUserDto {
   @ApiProperty({ enum: assignableRoles, isArray: true, example: [Role.Teacher] })
   @IsArray()
   @ArrayNotEmpty()
-  @IsEnum(Role, { each: true })
+  @IsIn(ACTIVE_ROLES, { each: true })
   roles!: Role[];
 
   @ApiPropertyOptional()

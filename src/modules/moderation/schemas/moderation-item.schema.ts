@@ -38,7 +38,7 @@ export class ModerationItem extends BaseSchema {
   reviewedAt?: Date;
 
   @Prop({ required: false })
-  moderatorNote?: string;
+  reviewNote?: string;
 }
 
 export const ModerationItemSchema = SchemaFactory.createForClass(ModerationItem);

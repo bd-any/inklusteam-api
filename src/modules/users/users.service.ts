@@ -9,7 +9,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { FilterQuery, Model, Types } from 'mongoose';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
-import { Role } from '../../common/enums/role.enum';
+import { normalizeActiveRoles, Role } from '../../common/enums/role.enum';
 import { buildPaginationMeta } from '../../common/utils/pagination.util';
 import { AuditService } from '../audit/audit.service';
 import { Course, CourseDocument } from '../courses/schemas/course.schema';
@@ -56,11 +56,21 @@ export class UsersService {
 
   sanitizeUser(user: UserDocument | User): Record<string, unknown> {
     const raw = 'toObject' in user ? user.toObject() : user;
-    const { passwordHash, ...safeUser } = raw as User & { passwordHash?: string };
-    return safeUser;
+    const { passwordHash, roles, ...safeUser } = raw as User & { passwordHash?: string };
+    return {
+      ...safeUser,
+      roles: normalizeActiveRoles(roles),
+      inactiveRole: normalizeActiveRoles(roles).length === 0,
+    };
   }
 
   async createUser(input: CreateUserInput): Promise<UserDocument> {
+    const activeRoles = normalizeActiveRoles(input.roles);
+
+    if (activeRoles.length !== input.roles.length || activeRoles.length === 0) {
+      throw new BadRequestException('Only admin, teacher and student roles are active');
+    }
+
     if (input.roles.includes(Role.Admin) && !input.createdBy && !input.isSystemAdmin) {
       throw new BadRequestException('Admin accounts cannot self-register');
     }
@@ -77,7 +87,7 @@ export class UsersService {
       lastName: input.lastName,
       email: input.email.toLowerCase(),
       passwordHash,
-      roles: input.roles,
+      roles: activeRoles,
       phone: input.phone,
       locale: input.locale ?? 'uz',
       isActive: input.isActive ?? true,
@@ -108,7 +118,7 @@ export class UsersService {
     return this.createUser({
       ...dto,
       password: dto.password ?? defaultPassword,
-      roles: dto.roles,
+      roles: normalizeActiveRoles(dto.roles),
       createdBy: actorId,
     });
   }
@@ -162,8 +172,13 @@ export class UsersService {
 
     return {
       items: items.map((item) => {
-        const { passwordHash, ...safeUser } = item as User & { passwordHash?: string };
-        return safeUser;
+        const { passwordHash, roles, ...safeUser } = item as User & { passwordHash?: string };
+        const activeRoles = normalizeActiveRoles(roles);
+        return {
+          ...safeUser,
+          roles: activeRoles,
+          inactiveRole: activeRoles.length === 0,
+        };
       }),
       meta: buildPaginationMeta(total, query),
     };
@@ -180,8 +195,11 @@ export class UsersService {
       .lean();
 
     return items.map((item) => {
-      const { passwordHash, ...safeUser } = item as User & { passwordHash?: string };
-      return safeUser;
+      const { passwordHash, roles, ...safeUser } = item as User & { passwordHash?: string };
+      return {
+        ...safeUser,
+        roles: normalizeActiveRoles(roles),
+      };
     });
   }
 
@@ -228,6 +246,14 @@ export class UsersService {
       throw new BadRequestException('Additional admin accounts are not allowed');
     }
 
+    if (dto.roles !== undefined) {
+      const activeRoles = normalizeActiveRoles(dto.roles);
+
+      if (activeRoles.length !== dto.roles.length || activeRoles.length === 0) {
+        throw new BadRequestException('Only admin, teacher and student roles are active');
+      }
+    }
+
     const updatePayload: Record<string, unknown> = { updatedBy: actorId };
 
     if (dto.firstName !== undefined) {
@@ -243,7 +269,7 @@ export class UsersService {
     }
 
     if (dto.roles !== undefined) {
-      updatePayload.roles = dto.roles;
+      updatePayload.roles = normalizeActiveRoles(dto.roles);
     }
 
     if (dto.phone !== undefined) {

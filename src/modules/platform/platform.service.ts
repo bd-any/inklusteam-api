@@ -243,10 +243,10 @@ export class PlatformService {
         'Collaborative role',
         'Monitoring indicators',
         'Progress dynamics',
-        'Teacher/methodologist comments',
+        'Teacher comments',
       ],
       monitoringIndicators: ['timeSpent', 'attempts', 'errors', 'helpUsage', 'fatigueNotes', 'reflectionNotes'],
-      approvalFlow: 'Teacher and methodologist comments are required before final recommendations.',
+      approvalFlow: 'Teacher comments are required before final recommendations.',
     };
   }
 

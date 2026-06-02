@@ -1,9 +1,11 @@
 export enum Role {
-  Guest = 'guest',
   Student = 'student',
   Teacher = 'teacher',
-  Methodist = 'methodist',
-  Expert = 'expert',
-  Moderator = 'moderator',
   Admin = 'admin',
+}
+
+export const ACTIVE_ROLES = Object.values(Role);
+
+export function normalizeActiveRoles(roles: string[] = []): Role[] {
+  return roles.filter((role): role is Role => ACTIVE_ROLES.includes(role as Role));
 }

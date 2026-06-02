@@ -3,12 +3,12 @@ import {
   IsArray,
   IsBoolean,
   IsEmail,
-  IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   MinLength,
 } from 'class-validator';
-import { Role } from '../../../common/enums/role.enum';
+import { ACTIVE_ROLES, Role } from '../../../common/enums/role.enum';
 
 export class UpdateUserDto {
   @ApiPropertyOptional()
@@ -35,7 +35,7 @@ export class UpdateUserDto {
   @ApiPropertyOptional({ enum: Role, isArray: true })
   @IsOptional()
   @IsArray()
-  @IsEnum(Role, { each: true })
+  @IsIn(ACTIVE_ROLES, { each: true })
   roles?: Role[];
 
   @ApiPropertyOptional()

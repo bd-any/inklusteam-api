@@ -50,23 +50,9 @@ export class DashboardController {
     return this.dashboardService.getAdminDashboard();
   }
 
-  @Roles(Role.Moderator, Role.Admin)
-  @Get('moderator')
-  @ApiOperation({ summary: 'Moderator dashboard and moderation queue overview' })
-  moderator() {
-    return this.dashboardService.getModeratorDashboard();
-  }
-
-  @Roles(Role.Methodist, Role.Expert, Role.Admin)
-  @Get('expert')
-  @ApiOperation({ summary: 'Methodist and expert dashboard' })
-  expert() {
-    return this.dashboardService.getExpertDashboard();
-  }
-
-  @Roles(Role.Expert, Role.Methodist, Role.Admin)
+  @Roles(Role.Admin)
   @Get('reports')
-  @ApiOperation({ summary: 'Expert and methodologist report dashboard with aggregated analytics' })
+  @ApiOperation({ summary: 'Admin report dashboard with aggregated analytics' })
   reports() {
     return this.dashboardService.getReportsDashboard();
   }

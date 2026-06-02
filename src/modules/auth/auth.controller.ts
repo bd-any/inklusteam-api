@@ -32,7 +32,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @Throttle({ auth: { limit: 10, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Shared login for all InkluSteam roles' })
+  @ApiOperation({ summary: 'Shared login for InkluSteam active roles' })
   login(@Body() dto: LoginDto, @Req() request: Request) {
     return this.authService.login(dto, getRequestContext(request));
   }
