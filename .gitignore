@@ -1,0 +1,9 @@
+dist
+node_modules
+coverage
+.env.local
+uploads/*
+!uploads/.gitkeep
+!uploads/materials/.gitkeep
+!uploads/packages/.gitkeep
+*.log
