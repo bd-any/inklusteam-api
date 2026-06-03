@@ -23,8 +23,9 @@ export class TestsController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('courseId') courseId?: string,
     @Query('moduleId') moduleId?: string,
+    @Query('labId') labId?: string,
   ) {
-    return this.testsService.list(user, courseId, moduleId);
+    return this.testsService.list(user, courseId, moduleId, labId);
   }
 
   @Roles(Role.Student)

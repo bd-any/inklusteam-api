@@ -70,6 +70,14 @@ import {
   SubmissionDocument,
   SubmissionStatus,
 } from './modules/assignments/schemas/submission.schema';
+import { CourseTest, CourseTestDocument } from './modules/tests/schemas/course-test.schema';
+import { TestAttempt, TestAttemptDocument } from './modules/tests/schemas/test-attempt.schema';
+import {
+  LabSubmission,
+  LabSubmissionDocument,
+} from './modules/labs/schemas/lab-submission.schema';
+import { VirtualLab, VirtualLabDocument } from './modules/labs/schemas/virtual-lab.schema';
+import { virtualLabSeeds } from './modules/labs/virtual-labs.seed';
 import {
   Notification,
   NotificationDocument,
@@ -223,6 +231,12 @@ async function bootstrap(): Promise<void> {
     const noteModel = app.get<Model<NoteDocument>>(getModelToken(Note.name));
     const assignmentModel = app.get<Model<AssignmentDocument>>(getModelToken(Assignment.name));
     const submissionModel = app.get<Model<SubmissionDocument>>(getModelToken(Submission.name));
+    const courseTestModel = app.get<Model<CourseTestDocument>>(getModelToken(CourseTest.name));
+    const testAttemptModel = app.get<Model<TestAttemptDocument>>(getModelToken(TestAttempt.name));
+    const virtualLabModel = app.get<Model<VirtualLabDocument>>(getModelToken(VirtualLab.name));
+    const labSubmissionModel = app.get<Model<LabSubmissionDocument>>(
+      getModelToken(LabSubmission.name),
+    );
     const notificationModel = app.get<Model<NotificationDocument>>(
       getModelToken(Notification.name),
     );
@@ -231,6 +245,10 @@ async function bootstrap(): Promise<void> {
     await Promise.all([
       auditLogModel.deleteMany({}),
       notificationModel.deleteMany({}),
+      labSubmissionModel.deleteMany({}),
+      virtualLabModel.deleteMany({}),
+      testAttemptModel.deleteMany({}),
+      courseTestModel.deleteMany({}),
       submissionModel.deleteMany({}),
       assignmentModel.deleteMany({}),
       noteModel.deleteMany({}),
@@ -385,6 +403,43 @@ async function bootstrap(): Promise<void> {
 
     if (!courseModule || !lesson || !microLesson1 || !microLesson2) {
       throw new Error('Physics seed modules were not created');
+    }
+
+    const virtualLabs: VirtualLabDocument[] = [];
+
+    for (const [index, labSeed] of virtualLabSeeds.entries()) {
+      const { testQuestions, ...labPayload } = labSeed;
+      const lab = await virtualLabModel.create({
+        ...labPayload,
+        courseId: course._id,
+        isPublished: true,
+        createdBy: teacher._id,
+        updatedBy: teacher._id,
+      });
+      const test = await courseTestModel.create({
+        courseId: course._id,
+        labId: lab._id,
+        teacherId: teacher._id,
+        title: `${index + 1}. ${labSeed.title} testi`,
+        description: `${labSeed.title} laboratoriyasi bo‘yicha nazorat savollari.`,
+        durationMinutes: 10,
+        attemptsLimit: 2,
+        showCorrectAnswers: true,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+        isPublished: true,
+        aiGenerated: false,
+        questions: testQuestions.map((question, questionIndex) => ({
+          ...question,
+          order: questionIndex + 1,
+        })),
+        createdBy: teacher._id,
+        updatedBy: teacher._id,
+      });
+
+      lab.linkedTestId = test._id as Types.ObjectId;
+      await lab.save();
+      virtualLabs.push(lab);
     }
 
     await enrollmentModel.create({

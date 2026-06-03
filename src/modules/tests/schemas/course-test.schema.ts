@@ -49,6 +49,9 @@ export class CourseTest extends BaseSchema {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'CourseModuleEntity', required: false })
   moduleId?: Types.ObjectId;
 
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'VirtualLab', required: false })
+  labId?: Types.ObjectId;
+
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   teacherId!: Types.ObjectId;
 
@@ -86,4 +89,5 @@ export class CourseTest extends BaseSchema {
 export const CourseTestSchema = SchemaFactory.createForClass(CourseTest);
 CourseTestSchema.index({ courseId: 1, teacherId: 1, deletedAt: 1 });
 CourseTestSchema.index({ moduleId: 1, deletedAt: 1 });
+CourseTestSchema.index({ labId: 1, deletedAt: 1 });
 

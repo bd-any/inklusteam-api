@@ -374,6 +374,7 @@ export class TestsService {
     const test = await this.courseTestModel.create({
       courseId: new Types.ObjectId(dto.courseId),
       moduleId: dto.moduleId ? new Types.ObjectId(dto.moduleId) : undefined,
+      labId: dto.labId ? new Types.ObjectId(dto.labId) : undefined,
       teacherId: new Types.ObjectId(actor.sub),
       title: dto.title,
       description: dto.description,
@@ -399,7 +400,7 @@ export class TestsService {
     return test;
   }
 
-  async list(actor: AuthenticatedUser, courseId?: string, moduleId?: string) {
+  async list(actor: AuthenticatedUser, courseId?: string, moduleId?: string, labId?: string) {
     const filter: Record<string, unknown> = { deletedAt: null };
 
     if (courseId) {
@@ -408,6 +409,10 @@ export class TestsService {
 
     if (moduleId) {
       filter.moduleId = moduleId;
+    }
+
+    if (labId) {
+      filter.labId = labId;
     }
 
     if (actor.roles.includes(Role.Teacher)) {
@@ -578,6 +583,10 @@ export class TestsService {
 
     if (dto.moduleId !== undefined) {
       test.moduleId = dto.moduleId ? new Types.ObjectId(dto.moduleId) : undefined;
+    }
+
+    if (dto.labId !== undefined) {
+      test.labId = dto.labId ? new Types.ObjectId(dto.labId) : undefined;
     }
 
     if (dto.title !== undefined) {

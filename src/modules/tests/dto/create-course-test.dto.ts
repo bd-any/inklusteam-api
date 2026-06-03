@@ -21,6 +21,11 @@ export class CreateCourseTestDto {
   @IsMongoId()
   moduleId?: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  labId?: string;
+
   @ApiProperty({ example: '1-mavzu bo‘yicha test' })
   @IsString()
   title!: string;
