@@ -1,8 +1,29 @@
 import { ExecutionContext, Injectable } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerGuard, ThrottlerRequest } from '@nestjs/throttler';
 
 @Injectable()
 export class ThrottlerBehindProxyGuard extends ThrottlerGuard {
+  protected async handleRequest(request: ThrottlerRequest): Promise<boolean> {
+    const defaults = request.throttler;
+    if ((defaults.name !== 'ai' && defaults.name !== 'auth') ||
+        typeof defaults.limit !== 'number' || typeof defaults.ttl !== 'number' ||
+        (defaults.limit === request.limit && defaults.ttl === request.ttl)) {
+      return super.handleRequest(request);
+    }
+
+    await super.handleRequest({
+      ...request,
+      limit: defaults.limit,
+      ttl: defaults.ttl,
+      blockDuration: defaults.ttl,
+      throttler: { ...defaults, setHeaders: false },
+    });
+    return super.handleRequest({
+      ...request,
+      generateKey: (context, tracker, name) => `${request.generateKey(context, tracker, name)}:route-cap`,
+    });
+  }
+
   protected getTracker(req: Record<string, any>): Promise<string> {
     if (typeof req.user?.sub === 'string' && req.user.sub) {
       return Promise.resolve(`user:${req.user.sub}`);

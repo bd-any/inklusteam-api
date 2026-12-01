@@ -1,99 +1,51 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { AiGenerateInput, AiGenerateResult, AiProviderName } from './ai-provider.types';
-import { GeminiService } from './gemini.service';
-import { OpenRouterService } from './openrouter.service';
+import { Injectable } from '@nestjs/common';
+import { AiGenerateInput, AiProviderName } from './ai-provider.types';
+import { OpenAiService } from './openai.service';
 
 @Injectable()
 export class AiProviderService {
-  constructor(
-    private readonly configService: ConfigService,
-    private readonly openRouterService: OpenRouterService,
-    private readonly geminiService: GeminiService,
-  ) {}
-
-  private getProvider(): AiProviderName {
-    return this.configService.get<AiProviderName>('ai.provider', 'openrouter');
-  }
-
-  private getProviderOrder(): Array<'openrouter' | 'gemini'> {
-    const provider = this.getProvider();
-
-    if (provider === 'gemini') {
-      return ['gemini'];
-    }
-
-    if (provider === 'auto') {
-      const openRouterConfigured = this.openRouterService.getSettingsOverview().configured;
-      return openRouterConfigured ? ['openrouter', 'gemini'] : ['gemini'];
-    }
-
-    return ['openrouter'];
-  }
+  constructor(private readonly openAiService: OpenAiService) {}
 
   getSettingsOverview() {
-    const provider = this.getProvider();
-    const openRouter = this.openRouterService.getSettingsOverview();
-    const gemini = this.geminiService.getSettingsOverview();
-    const activeProvider = provider === 'auto' ? this.getProviderOrder()[0] : provider;
-    const active = activeProvider === 'gemini' ? gemini : openRouter;
-
+    const provider: AiProviderName = 'openai';
+    const openAi = this.openAiService.getSettingsOverview();
     return {
-      ...active,
       provider,
-      activeProvider,
-      openRouter,
-      gemini,
-      configured:
-        provider === 'auto'
-          ? this.getProviderOrder().some((item) =>
-              item === 'openrouter' ? openRouter.configured : gemini.configured,
-            )
-          : active.configured,
+      activeProvider: provider,
+      ...openAi,
+      openAi,
+      // Keep the retired settings keys available for existing consumers.
+      openRouter: {
+        provider: 'openrouter',
+        configured: false,
+        model: null,
+        baseUrl: null,
+        timeoutMs: null,
+      },
+      gemini: {
+        provider: 'gemini',
+        configured: false,
+        model: null,
+        baseUrl: null,
+        timeoutMs: null,
+        directConfigured: false,
+        vertexConfigured: false,
+      },
     };
   }
 
-  async testConnection(prompt?: string) {
-    const provider = this.getProviderOrder()[0];
-
-    if (provider === 'gemini') {
-      return this.geminiService.testConnection(prompt);
-    }
-
-    return this.openRouterService.testConnection(prompt);
+  testConnection(prompt?: string) {
+    return this.generateText({
+      operation: 'settings.test',
+      systemInstruction: 'O‘zbek lotin yozuvida bir qisqa jumla bilan javob bering.',
+      history: [],
+      message: prompt?.trim() || 'AI ulanishi ishlayotganini tasdiqlang.',
+      maxTokens: 256,
+      maxRetries: 0,
+    });
   }
 
-  async generateText(input: AiGenerateInput): Promise<AiGenerateResult> {
-    const providerOrder = this.getProviderOrder();
-
-    if (!providerOrder.length) {
-      throw new ServiceUnavailableException('AI provider sozlanmagan.');
-    }
-
-    let lastError: unknown = null;
-
-    for (const provider of providerOrder) {
-      try {
-        if (provider === 'gemini') {
-          return await this.geminiService.generateText(input);
-        }
-
-        return await this.openRouterService.generateText(input);
-      } catch (error) {
-        lastError = error;
-
-        if (this.getProvider() === 'auto' && providerOrder.length > 1) {
-          continue;
-        }
-
-        throw error;
-      }
-    }
-
-    if (lastError) {
-      throw lastError;
-    }
-
-    throw new ServiceUnavailableException('AI xizmati vaqtincha ishlamayapti.');
+  generateText(input: AiGenerateInput) {
+    return this.openAiService.generateText(input);
   }
 }

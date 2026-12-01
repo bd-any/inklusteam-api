@@ -34,6 +34,9 @@ export class AiMessage extends BaseSchema {
   @Prop({ required: false })
   model?: string;
 
+  @Prop({ required: false })
+  provider?: string;
+
   @Prop({ default: 0 })
   promptTokens!: number;
 

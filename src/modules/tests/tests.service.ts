@@ -1,3 +1,4 @@
+import { aiBuildPending, AiCourseBuildWrite, createAiBuildRecord } from '../courses/ai-course-build';
 import {
   BadRequestException,
   ForbiddenException,
@@ -368,10 +369,11 @@ export class TestsService {
     return result;
   }
 
-  async create(dto: CreateCourseTestDto, actor: AuthenticatedUser) {
-    await this.coursesService.assertTeacherCourseAccess(dto.courseId, actor);
+  async create(dto: CreateCourseTestDto, actor: AuthenticatedUser, build?: AiCourseBuildWrite) {
+    if (build) await this.coursesService.getAiBuildCourse(dto.courseId, actor);
+    else await this.coursesService.assertTeacherCourseAccess(dto.courseId, actor);
 
-    const test = await this.courseTestModel.create({
+    const { doc: test, created } = await createAiBuildRecord<CourseTestDocument>(this.courseTestModel, {
       courseId: new Types.ObjectId(dto.courseId),
       moduleId: dto.moduleId ? new Types.ObjectId(dto.moduleId) : undefined,
       labId: dto.labId ? new Types.ObjectId(dto.labId) : undefined,
@@ -388,9 +390,9 @@ export class TestsService {
       questions: this.mapQuestions(dto.questions),
       createdBy: new Types.ObjectId(actor.sub),
       updatedBy: new Types.ObjectId(actor.sub),
-    });
+    }, build);
 
-    await this.auditService.log({
+    if (created) await this.auditService.log({
       actorId: actor.sub,
       action: 'test.created',
       entity: CourseTest.name,
@@ -398,6 +400,11 @@ export class TestsService {
     });
 
     return test;
+  }
+
+  async finishAiTests(courseId: string, actor: AuthenticatedUser) {
+    await this.coursesService.getAiBuildCourse(courseId, actor);
+    await this.courseTestModel.updateMany({ courseId, deletedAt: aiBuildPending }, { $set: { deletedAt: null } });
   }
 
   async list(actor: AuthenticatedUser, courseId?: string, moduleId?: string, labId?: string) {

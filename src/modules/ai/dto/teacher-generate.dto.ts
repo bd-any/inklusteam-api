@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  Max,
   Min,
 } from 'class-validator';
 
@@ -51,6 +52,7 @@ export class TeacherGenerateDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(20)
   questionCount?: number;
 
   @ApiPropertyOptional()

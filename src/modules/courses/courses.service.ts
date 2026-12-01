@@ -31,6 +31,7 @@ import {
 import { Lesson, LessonDocument } from './schemas/lesson.schema';
 import { MicroLesson, MicroLessonDocument } from './schemas/micro-lesson.schema';
 import { PublishStatus } from '../../common/enums/publish-status.enum';
+import { aiBuildPending, AiCourseBuildWrite, createAiBuildRecord } from './ai-course-build';
 
 @Injectable()
 export class CoursesService {
@@ -178,7 +179,7 @@ export class CoursesService {
     }));
   }
 
-  async createCourse(dto: CreateCourseDto, actor: AuthenticatedUser) {
+  async createCourse(dto: CreateCourseDto, actor: AuthenticatedUser, build?: AiCourseBuildWrite & { fingerprint: string }) {
     const existing = await this.courseModel.findOne({ slug: dto.slug.toLowerCase() });
 
     if (existing && !existing.deletedAt) {
@@ -192,7 +193,7 @@ export class CoursesService {
       ? this.buildAssignedTeacherIds(teacherId, dto.assignedTeacherIds)
       : this.buildAssignedTeacherIds(teacherId);
 
-    const course = await this.courseModel.create({
+    const { doc: course, created } = await createAiBuildRecord<CourseDocument>(this.courseModel, {
       title: dto.title,
       slug: dto.slug.toLowerCase(),
       description: dto.description,
@@ -205,11 +206,12 @@ export class CoursesService {
       teacherId: new Types.ObjectId(teacherId),
       assignedTeacherIds,
       aiGenerated: dto.aiGenerated ?? false,
+      ...(build ? { aiBuildFingerprint: build.fingerprint } : {}),
       createdBy: new Types.ObjectId(actor.sub),
       updatedBy: new Types.ObjectId(actor.sub),
-    });
+    }, build);
 
-    await this.auditService.log({
+    if (created) await this.auditService.log({
       actorId: actor.sub,
       action: 'course.created',
       entity: Course.name,
@@ -217,6 +219,26 @@ export class CoursesService {
     });
 
     return course;
+  }
+
+  async getAiBuildCourse(courseId: string, actor: AuthenticatedUser, fingerprint?: string) {
+    const course = await this.courseModel.findById(courseId).select('+aiBuildFingerprint');
+    if (!course || !course.aiBuildFingerprint || course.createdBy?.toString() !== actor.sub ||
+        (course.deletedAt && course.deletedAt.getTime() !== aiBuildPending.getTime())) {
+      throw new NotFoundException('AI kursi topilmadi.');
+    }
+    if (fingerprint && course.aiBuildFingerprint !== fingerprint) {
+      throw new ConflictException('Ushbu saqlash so‘rovi boshqa kurs qoralamasiga tegishli.');
+    }
+    return course;
+  }
+
+  async finishAiBuild(courseId: string, actor: AuthenticatedUser) {
+    await this.getAiBuildCourse(courseId, actor);
+    await this.moduleModel.updateMany({ courseId, deletedAt: aiBuildPending }, { $set: { deletedAt: null } });
+    await this.lessonModel.updateMany({ courseId, deletedAt: aiBuildPending }, { $set: { deletedAt: null } });
+    const result = await this.courseModel.updateOne({ _id: courseId, deletedAt: aiBuildPending }, { $set: { deletedAt: null } });
+    return Boolean(result.modifiedCount);
   }
 
   async updateCourse(courseId: string, dto: UpdateCourseDto, actor: AuthenticatedUser) {
@@ -911,15 +933,17 @@ export class CoursesService {
     return this.moduleModel.find({ courseId, deletedAt: null }).sort({ order: 1 }).lean();
   }
 
-  async createModule(dto: CreateCourseModuleDto, actor: AuthenticatedUser) {
-    await this.assertTeacherCourseAccess(dto.courseId, actor);
+  async createModule(dto: CreateCourseModuleDto, actor: AuthenticatedUser, build?: AiCourseBuildWrite) {
+    if (build) await this.getAiBuildCourse(dto.courseId, actor);
+    else await this.assertTeacherCourseAccess(dto.courseId, actor);
 
-    return this.moduleModel.create({
+    const { doc } = await createAiBuildRecord<CourseModuleEntityDocument>(this.moduleModel, {
       ...dto,
       aiGenerated: dto.aiGenerated ?? false,
       createdBy: new Types.ObjectId(actor.sub),
       updatedBy: new Types.ObjectId(actor.sub),
-    });
+    }, build);
+    return doc;
   }
 
   async updateModule(moduleId: string, dto: UpdateCourseModuleDto, actor: AuthenticatedUser) {
@@ -969,12 +993,13 @@ export class CoursesService {
     return { success: true };
   }
 
-  async createLesson(dto: CreateLessonDto, actor: AuthenticatedUser) {
-    await this.assertTeacherCourseAccess(dto.courseId, actor);
+  async createLesson(dto: CreateLessonDto, actor: AuthenticatedUser, build?: AiCourseBuildWrite) {
+    if (build) await this.getAiBuildCourse(dto.courseId, actor);
+    else await this.assertTeacherCourseAccess(dto.courseId, actor);
 
     const moduleEntity = await this.moduleModel.findById(dto.moduleId);
 
-    if (!moduleEntity || moduleEntity.deletedAt) {
+    if (!moduleEntity || (moduleEntity.deletedAt && (!build || moduleEntity.deletedAt.getTime() !== aiBuildPending.getTime()))) {
       throw new NotFoundException('Topic not found');
     }
 
@@ -982,13 +1007,14 @@ export class CoursesService {
       throw new ForbiddenException('Lesson topic does not belong to the selected course');
     }
 
-    return this.lessonModel.create({
+    const { doc } = await createAiBuildRecord<LessonDocument>(this.lessonModel, {
       ...dto,
       tags: dto.tags ?? [],
       aiGenerated: dto.aiGenerated ?? false,
       createdBy: new Types.ObjectId(actor.sub),
       updatedBy: new Types.ObjectId(actor.sub),
-    });
+    }, build);
+    return doc;
   }
 
   async updateLesson(lessonId: string, dto: UpdateLessonDto, actor: AuthenticatedUser) {

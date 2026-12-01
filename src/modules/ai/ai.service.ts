@@ -1,8 +1,10 @@
+import { createHash, randomUUID } from 'node:crypto';
 import {
-  ConflictException,
+  BadRequestException,
   ForbiddenException,
   HttpException,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -23,34 +25,25 @@ import { SendChatMessageDto } from './dto/send-chat-message.dto';
 import { StudentChatDto } from './dto/student-chat.dto';
 import { TeacherGenerateDto, TeacherGenerationType } from './dto/teacher-generate.dto';
 import { AiProviderService } from './ai-provider.service';
+import { AiDailyUsageService } from './ai-daily-usage.service';
+import { AiGenerateInput } from './ai-provider.types';
+import {
+  coursePlanOutput,
+  courseTopicOutput,
+  normalizeTest,
+  scenarioOutput,
+  StructuredOutput,
+  teacherTestOutput,
+  validateSavedTopics,
+} from './ai-structured-output';
 import { PromptTemplatesService } from './prompt-templates.service';
 import { AiChat, AiChatContextType, AiChatDocument } from './schemas/ai-chat.schema';
 import { AiMessage, AiMessageDocument, AiMessageRole } from './schemas/ai-message.schema';
 
-interface PlannedTopic {
-  title: string;
-  description: string;
-  keyConcepts: string[];
-}
-
-interface GeneratedTopic extends PlannedTopic {
-  content: string;
-  homework: string;
-  warnings?: string[];
-  test?: {
-    title: string;
-    description?: string;
-    questions: Array<{
-      prompt: string;
-      options: Array<{ key: 'A' | 'B' | 'C' | 'D'; text: string }>;
-      correctOption: 'A' | 'B' | 'C' | 'D';
-      explanation?: string;
-    }>;
-  } | null;
-}
-
 @Injectable()
 export class AiService {
+  private readonly logger = new Logger(AiService.name);
+
   constructor(
     @InjectModel(AiChat.name)
     private readonly aiChatModel: Model<AiChatDocument>,
@@ -62,12 +55,13 @@ export class AiService {
     private readonly auditService: AuditService,
     private readonly coursesService: CoursesService,
     private readonly testsService: TestsService,
+    private readonly dailyUsage: AiDailyUsageService,
   ) {}
 
   private async getOwnedChat(chatId: string, userId: string): Promise<AiChatDocument> {
     const chat = await this.aiChatModel.findById(chatId);
 
-    if (!chat) {
+    if (!chat || chat.deletedAt) {
       throw new NotFoundException('AI chat not found');
     }
 
@@ -101,349 +95,32 @@ export class AiService {
     return normalized || 'ai-course';
   }
 
-  private normalizeText(value: unknown, fallback: string): string {
-    if (typeof value !== 'string') {
-      return fallback;
-    }
-
-    const trimmed = value.trim();
-    return trimmed || fallback;
-  }
-
-  private normalizeKeyConcepts(value: unknown): string[] {
-    if (!Array.isArray(value)) {
-      return [];
-    }
-
-    return value
-      .map((item) => (typeof item === 'string' ? item.trim() : ''))
-      .filter(Boolean)
-      .slice(0, 8);
-  }
-
-  private extractJsonCandidate(text: string): string {
-    const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-
-    if (fenced?.[1]) {
-      return fenced[1].trim();
-    }
-
-    const firstBrace = text.indexOf('{');
-    const lastBrace = text.lastIndexOf('}');
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-      return text.slice(firstBrace, lastBrace + 1).trim();
-    }
-
-    const firstBracket = text.indexOf('[');
-    const lastBracket = text.lastIndexOf(']');
-    if (firstBracket >= 0 && lastBracket > firstBracket) {
-      return text.slice(firstBracket, lastBracket + 1).trim();
-    }
-
-    return text.trim();
-  }
-
-  private parseJson<T>(text: string): T {
-    return JSON.parse(this.extractJsonCandidate(text)) as T;
-  }
-
-  private async generateStructuredJson<T>(
-    systemInstruction: string,
-    message: string,
-    failureLabel: string,
-    options: {
-      timeoutMs?: number;
-      maxRetries?: number;
-    } = {},
-  ): Promise<T> {
-    const attempts = [
-      {
-        systemInstruction,
-        message,
-      },
-      {
-        systemInstruction: `${systemInstruction} Faqat JSON qaytaring. Javobni { yoki [ bilan boshlang va JSON bilan yakunlang.`,
-        message: `Oldingi javob JSON formatida bo'lmadi. Xuddi shu topshiriqni qayta bajaring.\n${message}`,
-      },
-    ];
-
-    for (const attempt of attempts) {
+  private async generateStructured<T>(
+    input: Omit<AiGenerateInput, 'schema'>,
+    output: StructuredOutput<T>,
+  ) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       const result = await this.aiProviderService.generateText({
-        systemInstruction: attempt.systemInstruction,
-        history: [],
-        message: attempt.message,
-        timeoutMs: options.timeoutMs,
-        maxRetries: options.maxRetries,
+        ...input,
+        operation: output.schema.name,
+        schema: output.schema,
+        message:
+          attempt === 0
+            ? input.message
+            : `Oldingi javob talab qilingan maydon, miqdor yoki takrorlanmaslik shartiga mos kelmadi. Topshiriqni to‘liq qayta bajaring.\n${input.message}`,
       });
-
       try {
-        return this.parseJson<T>(result.text);
-      } catch (_error) {
-        continue;
-      }
-    }
-
-    throw new ServiceUnavailableException(`${failureLabel} JSON formatida olinmadi`);
-  }
-
-  private normalizePlanTopics(raw: unknown, fallbackTopics: string[], lessonCount: number): PlannedTopic[] {
-    const requestedItems = Array.isArray(raw) ? raw : [];
-    const safeItems = requestedItems
-      .map((item, index) => {
-        const objectValue =
-          item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
-        const fallbackTitle = fallbackTopics[index] ?? `Mavzu ${index + 1}`;
-
-        return {
-          title: this.normalizeText(objectValue.title, fallbackTitle),
-          description: this.normalizeText(
-            objectValue.description,
-            `${fallbackTitle} bo'yicha qisqa kirish va asosiy mazmun.`,
-          ),
-          keyConcepts: this.normalizeKeyConcepts(objectValue.keyConcepts),
-        } satisfies PlannedTopic;
-      })
-      .filter((item) => item.title);
-
-    if (safeItems.length) {
-      return safeItems.slice(0, lessonCount);
-    }
-
-    return fallbackTopics.slice(0, lessonCount).map((topicTitle) => ({
-      title: topicTitle,
-      description: `${topicTitle} bo'yicha qisqa kirish va asosiy mazmun.`,
-      keyConcepts: [],
-    }));
-  }
-
-  private normalizeQuestionOptions(
-    value: unknown,
-  ): Array<{ key: 'A' | 'B' | 'C' | 'D'; text: string }> | null {
-    if (Array.isArray(value)) {
-      const normalized = value
-        .map((item, index) => {
-          const objectValue =
-            item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
-          const key = ['A', 'B', 'C', 'D'][index] as 'A' | 'B' | 'C' | 'D';
-          const providedKey =
-            typeof objectValue.key === 'string' ? objectValue.key.toUpperCase() : key;
-
-          return {
-            key: (['A', 'B', 'C', 'D'].includes(providedKey)
-              ? providedKey
-              : key) as 'A' | 'B' | 'C' | 'D',
-            text: this.normalizeText(objectValue.text, ''),
-          };
-        })
-        .filter((option) => option.text)
-        .slice(0, 4);
-
-      if (normalized.length === 4) {
-        return normalized.map((option, index) => ({
-          key: ['A', 'B', 'C', 'D'][index] as 'A' | 'B' | 'C' | 'D',
-          text: option.text,
-        }));
-      }
-    }
-
-    if (value && typeof value === 'object') {
-      const objectValue = value as Record<string, unknown>;
-      const keys: Array<'A' | 'B' | 'C' | 'D'> = ['A', 'B', 'C', 'D'];
-      const normalized = keys.map((key) => ({
-        key,
-        text: this.normalizeText(objectValue[key], ''),
-      }));
-
-      if (normalized.every((option) => option.text)) {
-        return normalized;
-      }
-    }
-
-    return null;
-  }
-
-  private normalizeGeneratedTopic(
-    raw: unknown,
-    selectedTopic: {
-      title: string;
-      description?: string;
-      keyConcepts?: string[];
-      warnings?: string[];
-    },
-    options: {
-      includeTest?: boolean;
-      questionCount?: number;
-    },
-  ): GeneratedTopic {
-    const objectValue = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-    const fallbackTitle = selectedTopic.title;
-    const testValue =
-      objectValue.test && typeof objectValue.test === 'object'
-        ? (objectValue.test as Record<string, unknown>)
-        : null;
-    const rawQuestions = Array.isArray(testValue?.questions) ? testValue.questions : [];
-    const normalizedKeyConcepts = this.normalizeKeyConcepts(objectValue.keyConcepts);
-    const questions = rawQuestions
-      .map((question) => {
-        const questionValue =
-          question && typeof question === 'object'
-            ? (question as Record<string, unknown>)
-            : {};
-        const optionsValue = this.normalizeQuestionOptions(questionValue.options);
-        const correctOption =
-          typeof questionValue.correctOption === 'string'
-            ? questionValue.correctOption.toUpperCase()
-            : '';
-
-        if (!optionsValue || !['A', 'B', 'C', 'D'].includes(correctOption)) {
-          return null;
-        }
-
-        return {
-          prompt: this.normalizeText(questionValue.prompt, ''),
-          options: optionsValue,
-          correctOption: correctOption as 'A' | 'B' | 'C' | 'D',
-          explanation:
-            typeof questionValue.explanation === 'string'
-              ? questionValue.explanation.trim()
-              : undefined,
-        };
-      })
-      .filter((item): item is NonNullable<typeof item> => Boolean(item))
-      .filter((item) => item.prompt)
-      .slice(0, options.questionCount ?? 5);
-
-    const warnings = [...(selectedTopic.warnings ?? [])];
-    if (options.includeTest && !questions.length) {
-      warnings.push(`${fallbackTitle} uchun test savollari tayyor bo'lmadi.`);
-    }
-
-    return {
-      title: this.normalizeText(objectValue.title, fallbackTitle),
-      description: this.normalizeText(
-        objectValue.description,
-        selectedTopic.description?.trim() || `${fallbackTitle} bo'yicha qisqa tavsif.`,
-      ),
-      keyConcepts: normalizedKeyConcepts.length
-        ? normalizedKeyConcepts
-        : (selectedTopic.keyConcepts ?? []).slice(0, 8),
-      content: this.normalizeText(
-        objectValue.content,
-        `${fallbackTitle}\n\nBu mavzu uchun AI kontenti keyinroq boyitilishi mumkin.`,
-      ),
-      homework: this.normalizeText(
-        objectValue.homework,
-        `${fallbackTitle} bo'yicha 3 ta asosiy fikrni yozib chiqing.`,
-      ),
-      warnings,
-      test:
-        options.includeTest && questions.length
-          ? {
-              title: this.normalizeText(testValue?.title, `${fallbackTitle} testi`),
-              description:
-                typeof testValue?.description === 'string'
-                  ? testValue.description.trim()
-                  : `${fallbackTitle} bo'yicha avtomatik test.`,
-              questions,
-            }
-          : null,
-    };
-  }
-
-  private normalizeGeneratedTest(
-    raw: unknown,
-    dto: Pick<GenerateAiTestDto, 'title' | 'description' | 'questionCount'>,
-  ) {
-    const objectValue = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-    const rawQuestions = Array.isArray(objectValue.questions) ? objectValue.questions : [];
-    const questions = rawQuestions
-      .map((question) => {
-        const questionValue =
-          question && typeof question === 'object'
-            ? (question as Record<string, unknown>)
-            : {};
-        const optionsValue = this.normalizeQuestionOptions(questionValue.options);
-        const correctOption =
-          typeof questionValue.correctOption === 'string'
-            ? questionValue.correctOption.toUpperCase()
-            : '';
-
-        if (!optionsValue || !['A', 'B', 'C', 'D'].includes(correctOption)) {
-          return null;
-        }
-
-        return {
-          prompt: this.normalizeText(questionValue.prompt, ''),
-          options: optionsValue,
-          correctOption: correctOption as 'A' | 'B' | 'C' | 'D',
-          explanation:
-            typeof questionValue.explanation === 'string'
-              ? questionValue.explanation.trim()
-              : undefined,
-        };
-      })
-      .filter((item): item is NonNullable<typeof item> => Boolean(item))
-      .filter((item) => item.prompt)
-      .slice(0, dto.questionCount);
-
-    return {
-      title: this.normalizeText(objectValue.title, dto.title),
-      description: this.normalizeText(
-        objectValue.description,
-        dto.description?.trim() || `${dto.title} bo'yicha avtomatik test.`,
-      ),
-      questions,
-    };
-  }
-
-  private normalizeSavedTopics(dto: CreateAiCourseDto): GeneratedTopic[] {
-    return dto.selectedTopics.map((selectedTopic) =>
-      this.normalizeGeneratedTopic(selectedTopic, selectedTopic, {
-        includeTest: dto.includeTest,
-        questionCount: dto.questionCount,
-      }),
-    );
-  }
-
-  private async createCourseWithUniqueSlug(
-    input: {
-      courseTitle: string;
-      subject?: string;
-      difficultyLevel?: string;
-      topicCount: number;
-      aiGenerated?: boolean;
-    },
-    actor: AuthenticatedUser,
-  ) {
-    const baseSlug = this.buildSlug(input.courseTitle);
-
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      const slug = attempt === 0 ? baseSlug : `${baseSlug}-${attempt + 1}`;
-
-      try {
-        return await this.coursesService.createCourse(
-          {
-            title: input.courseTitle,
-            slug,
-            description: `${input.courseTitle} uchun AI yordamida tayyorlangan kurs to'plami.`,
-            tags: [input.subject, input.difficultyLevel].filter(Boolean) as string[],
-            difficultyLevel: input.difficultyLevel,
-            estimatedDurationMinutes: input.topicCount * 45,
-            locale: 'uz',
-            aiGenerated: input.aiGenerated ?? true,
-          },
-          actor,
-        );
+        return { value: output.validate(JSON.parse(result.text)), result };
       } catch (error) {
-        if (error instanceof ConflictException) {
-          continue;
-        }
-
-        throw error;
+        const category = error instanceof SyntaxError ? 'invalid_json' : 'schema_validation';
+        this.logger.warn(
+          `operation=${output.schema.name} model=${result.model} category=${category} attempt=${attempt + 1}`,
+        );
       }
     }
-
-    throw new ConflictException('Could not generate a unique slug for the AI course');
+    throw new ServiceUnavailableException(
+      'AI javobi talab qilingan shaklga mos kelmadi. Qayta urining.',
+    );
   }
 
   getSettingsOverview() {
@@ -461,6 +138,7 @@ export class AiService {
   }
 
   async testSettings(prompt?: string) {
+    if (prompt?.trim()) this.aiSafetyService.validatePrompt(prompt);
     return this.aiProviderService.testConnection(prompt);
   }
 
@@ -485,92 +163,166 @@ export class AiService {
 
   async getMessages(chatId: string, actor: AuthenticatedUser) {
     await this.getOwnedChat(chatId, actor.sub);
-    return this.aiMessageModel.find({ chatId, deletedAt: null }).sort({ createdAt: 1 }).lean();
-  }
-
-  async sendMessage(chatId: string, actor: AuthenticatedUser, dto: SendChatMessageDto) {
-    this.aiSafetyService.validatePrompt(dto.message);
-    const chat = await this.getOwnedChat(chatId, actor.sub);
-
-    const userMessage = await this.aiMessageModel.create({
-      chatId: new Types.ObjectId(chatId),
-      userId: new Types.ObjectId(actor.sub),
-      role: AiMessageRole.User,
-      content: dto.message,
-      moderationStatus: 'approved',
-      createdBy: new Types.ObjectId(actor.sub),
-      updatedBy: new Types.ObjectId(actor.sub),
-    });
-
-    const historyDocs = await this.aiMessageModel
+    return this.aiMessageModel
       .find({ chatId, deletedAt: null })
-      .sort({ createdAt: 1 })
-      .limit(20);
-
-    const history = historyDocs
-      .filter((item) => item.id !== userMessage.id)
-      .map((item) => ({
-        role: item.role === AiMessageRole.Assistant ? 'assistant' : 'user',
-        content: item.content,
-      })) as Array<{ role: 'user' | 'assistant'; content: string }>;
-
-    const systemInstruction = this.promptTemplatesService.buildChatSystemPrompt(chat.contextType);
-    const aiResult = await this.aiProviderService.generateText({
-      systemInstruction,
-      history,
-      message: dto.message,
-    });
-
-    const assistantMessage = await this.aiMessageModel.create({
-      chatId: new Types.ObjectId(chatId),
-      userId: new Types.ObjectId(actor.sub),
-      role: AiMessageRole.Assistant,
-      content: aiResult.text,
-      promptTemplate: chat.contextType,
-      model: aiResult.model,
-      promptTokens: aiResult.usage.promptTokens,
-      candidateTokens: aiResult.usage.candidateTokens,
-      totalTokens: aiResult.usage.totalTokens,
-      moderationStatus: 'approved',
-      createdBy: new Types.ObjectId(actor.sub),
-      updatedBy: new Types.ObjectId(actor.sub),
-    });
-
-    if (!chat.title || chat.title === 'Yangi AI yordamchi suhbati') {
-      chat.title = dto.message.slice(0, 80);
-    }
-    chat.lastMessageAt = new Date();
-    chat.updatedBy = new Types.ObjectId(actor.sub);
-    await chat.save();
-
-    await this.auditService.log({
-      actorId: actor.sub,
-      action: 'ai.chat.message',
-      entity: AiChat.name,
-      entityId: chat.id,
-      metadata: { totalTokens: aiResult.usage.totalTokens },
-    });
-
-    return {
-      userMessage,
-      assistantMessage,
-    };
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
   }
 
-  async chat(actor: AuthenticatedUser, dto: StudentChatDto) {
-    const chat =
-      dto.chatId !== undefined
-        ? await this.getOwnedChat(dto.chatId, actor.sub)
-        : await this.createChat(actor, {
-            title: dto.title ?? 'Yangi AI yordamchi suhbati',
-            contextType: this.resolveChatContext(actor),
-            subject: dto.subject,
-          });
+  getStudentUsage(actor: AuthenticatedUser) {
+    return this.dailyUsage.getUsage(actor.sub);
+  }
 
-    const result = await this.sendMessage(chat.id, actor, { message: dto.message });
+  async sendMessage(
+    chatId: string,
+    actor: AuthenticatedUser,
+    dto: SendChatMessageDto,
+    signal?: AbortSignal,
+  ) {
+    const chat = await this.getOwnedChat(chatId, actor.sub);
+    return this.respond(actor, dto.message, () => Promise.resolve(chat), signal);
+  }
 
+  private async respond(
+    actor: AuthenticatedUser,
+    message: string,
+    loadChat: () => Promise<AiChatDocument>,
+    signal?: AbortSignal,
+  ) {
+    this.aiSafetyService.validatePrompt(message);
+    const student =
+      actor.roles.includes(Role.Student) &&
+      !actor.roles.some((role) => role === Role.Teacher || role === Role.Admin);
+    const reservation = student ? await this.dailyUsage.reserve(actor.sub) : undefined;
+    const assistantId = reservation?.id ?? new Types.ObjectId();
+    const userMessageId = new Types.ObjectId();
+    let savingPair = false;
+    let pairSaved = false;
+    try {
+      const chat = await loadChat();
+      const historyDocs = await this.aiMessageModel
+        .find({
+          chatId: chat._id,
+          deletedAt: null,
+          role: { $in: [AiMessageRole.User, AiMessageRole.Assistant] },
+        })
+        .select('role content')
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(20)
+        .lean();
+      const history: AiGenerateInput['history'] = [];
+      let availableCharacters = 24_000;
+      for (const item of historyDocs) {
+        if (availableCharacters <= 0) break;
+        const content = item.content.slice(0, Math.min(4000, availableCharacters));
+        availableCharacters -= content.length;
+        history.push({
+          role: item.role === AiMessageRole.Assistant ? 'assistant' : 'user',
+          content,
+        });
+      }
+      const aiResult = await this.aiProviderService.generateText({
+        systemInstruction: this.promptTemplatesService.buildChatSystemPrompt(chat.contextType),
+        history: history.reverse(),
+        message,
+        operation: 'chat',
+        maxTokens: 3000,
+        signal,
+      });
+
+      if (reservation) await this.dailyUsage.renewForPersistence(reservation);
+      const userId = new Types.ObjectId(actor.sub);
+      const savedAt = new Date();
+      const metadata = {
+        chatId: chat._id,
+        userId,
+        createdBy: userId,
+        updatedBy: userId,
+        moderationStatus: 'approved',
+      };
+      savingPair = true;
+      const [userMessage, assistantMessage] = await this.aiMessageModel.insertMany([
+        {
+          ...metadata,
+          _id: userMessageId,
+          role: AiMessageRole.User,
+          content: message,
+          createdAt: savedAt,
+        },
+        {
+          ...metadata,
+          _id: assistantId,
+          role: AiMessageRole.Assistant,
+          content: aiResult.text,
+          createdAt: new Date(savedAt.getTime() + 1),
+          promptTemplate: chat.contextType,
+          provider: 'openai',
+          model: aiResult.model,
+          promptTokens: aiResult.usage.promptTokens,
+          candidateTokens: aiResult.usage.candidateTokens,
+          totalTokens: aiResult.usage.totalTokens,
+        },
+      ]);
+      pairSaved = true;
+      if (reservation) await this.dailyUsage.complete(reservation);
+
+      try {
+        await this.aiChatModel.updateOne(
+          { _id: chat._id, title: 'Yangi AI yordamchi suhbati' },
+          { $set: { title: message.slice(0, 80) } },
+        );
+        await this.aiChatModel.updateOne(
+          { _id: chat._id },
+          { $max: { lastMessageAt: savedAt }, $set: { updatedBy: userId } },
+        );
+      } catch {
+        this.logger.warn('operation=chat category=chat_metadata_update');
+      }
+      await this.auditService.log({
+        actorId: actor.sub,
+        action: 'ai.chat.message',
+        entity: AiChat.name,
+        entityId: chat.id,
+        metadata: { totalTokens: aiResult.usage.totalTokens },
+      });
+
+      return { chatId: chat.id, userMessage, assistantMessage };
+    } catch (error) {
+      if (!pairSaved) {
+        try {
+          const persisted = savingPair && (await this.aiMessageModel.exists({ _id: assistantId }));
+          if (persisted) {
+            if (reservation) await this.dailyUsage.complete(reservation);
+          } else {
+            if (savingPair) await this.aiMessageModel.deleteOne({ _id: userMessageId });
+            if (reservation) await this.dailyUsage.release(reservation);
+          }
+        } catch {
+          this.logger.warn('operation=chat category=reservation_cleanup');
+        }
+      }
+      throw error;
+    }
+  }
+
+  async chat(actor: AuthenticatedUser, dto: StudentChatDto, signal?: AbortSignal) {
+    const chatId = dto.chatId;
+    const existing = chatId ? await this.getOwnedChat(chatId, actor.sub) : undefined;
+    const result = await this.respond(
+      actor,
+      dto.message,
+      () =>
+        existing
+          ? Promise.resolve(existing)
+          : this.createChat(actor, {
+              title: dto.title,
+              contextType: this.resolveChatContext(actor),
+              subject: dto.subject,
+            }),
+      signal,
+    );
     return {
-      chatId: chat.id,
+      chatId: result.chatId,
       reply: result.assistantMessage.content,
       usage: {
         promptTokens: result.assistantMessage.promptTokens,
@@ -586,6 +338,10 @@ export class AiService {
 
   async teacherGenerate(actor: AuthenticatedUser, dto: TeacherGenerateDto) {
     this.aiSafetyService.validatePrompt(dto.sourceText);
+    const requirements = [dto.title, dto.language, dto.difficultyLevel, dto.additionalInstructions]
+      .filter(Boolean)
+      .join('\n');
+    if (requirements) this.aiSafetyService.validatePrompt(requirements);
 
     if (dto.courseId) {
       await this.coursesService.assertTeacherCourseAccess(dto.courseId, actor);
@@ -600,13 +356,22 @@ export class AiService {
             subject: dto.type,
           });
 
-    const prompt = this.promptTemplatesService.buildTeacherGenerationPrompt(dto);
-    const instructionText = [
-      prompt,
-      dto.additionalInstructions ? `Qo‘shimcha talab: ${dto.additionalInstructions}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const request: AiGenerateInput = {
+      systemInstruction: this.promptTemplatesService.buildTeacherGenerationPrompt(dto),
+      history: [],
+      message: [
+        dto.title ? `Sarlavha: ${dto.title}` : '',
+        dto.language ? `Til: ${dto.language}` : '',
+        dto.difficultyLevel ? `Murakkablik: ${dto.difficultyLevel}` : '',
+        dto.sourceText,
+        dto.additionalInstructions ? `Qo‘shimcha talab: ${dto.additionalInstructions}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      operation: `teacher.${dto.type}`,
+      maxTokens: dto.type === TeacherGenerationType.LessonContent ? 6500 : 3000,
+    };
+    const aiResult = await this.generateTeacherOutput(dto, request);
 
     const userMessage = await this.aiMessageModel.create({
       chatId: new Types.ObjectId(chat.id),
@@ -619,18 +384,13 @@ export class AiService {
       updatedBy: new Types.ObjectId(actor.sub),
     });
 
-    const aiResult = await this.aiProviderService.generateText({
-      systemInstruction: instructionText,
-      history: [],
-      message: dto.sourceText,
-    });
-
     const assistantMessage = await this.aiMessageModel.create({
       chatId: new Types.ObjectId(chat.id),
       userId: new Types.ObjectId(actor.sub),
       role: AiMessageRole.Assistant,
       content: aiResult.text,
       promptTemplate: dto.type,
+      provider: 'openai',
       model: aiResult.model,
       promptTokens: aiResult.usage.promptTokens,
       candidateTokens: aiResult.usage.candidateTokens,
@@ -663,6 +423,50 @@ export class AiService {
       userMessageId: userMessage.id,
       assistantMessageId: assistantMessage.id,
     };
+  }
+
+  private async generateTeacherOutput(dto: TeacherGenerateDto, request: AiGenerateInput) {
+    if (dto.type === TeacherGenerationType.Quiz) {
+      const count = dto.questionCount ?? 5;
+      const { result, value } = await this.generateStructured(
+        {
+          ...request,
+          maxTokens: 1800 + count * 420,
+        },
+        teacherTestOutput(count),
+      );
+      const test = normalizeTest(value.test);
+      const questions = test.questions.map((question, index) =>
+        [
+          `${index + 1}. ${question.prompt}`,
+          ...question.options.map((option) => `${option.key}) ${option.text}`),
+          `To‘g‘ri javob: ${question.correctOption}`,
+          question.explanation,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      );
+      return {
+        ...result,
+        text: [test.title, test.description, ...questions].filter(Boolean).join('\n\n'),
+      };
+    }
+
+    if (dto.type === TeacherGenerationType.ScenarioDraft) {
+      const { result, value } = await this.generateStructured(request, scenarioOutput);
+      return {
+        ...result,
+        text: [
+          value.setup,
+          'Bosqichlar',
+          ...value.steps.map((step, index) => `${index + 1}. ${step}`),
+          'Tavsiyalar',
+          ...value.recommendations.map((item) => `- ${item}`),
+        ].join('\n'),
+      };
+    }
+
+    return this.aiProviderService.generateText(request);
   }
 
   async generateTeacherContent(actor: AuthenticatedUser, dto: Omit<TeacherGenerateDto, 'type'>) {
@@ -700,30 +504,21 @@ export class AiService {
         .join('\n'),
     );
 
-    const providedTopics = (dto.topics ?? [])
-      .map((item) => item.trim())
-      .filter(Boolean);
-    const fallbackTopics =
-      providedTopics.length > 0
-        ? providedTopics
-        : Array.from({ length: dto.lessonCount }, (_value, index) => `Mavzu ${index + 1}`);
-
-    const payload = await this.generateStructuredJson<{
-      courseTitle?: string;
-      subject?: string;
-      difficultyLevel?: string;
-      topics?: unknown[];
-    }>(
-      this.promptTemplatesService.buildTeacherCoursePlanPrompt(dto),
-      `Kurs uchun mavzu rejasini tayyorlang: ${dto.courseTitle}`,
-      'AI course plan',
+    const { value: payload } = await this.generateStructured(
       {
-        timeoutMs: 30_000,
-        maxRetries: 2,
+        systemInstruction: this.promptTemplatesService.buildTeacherCoursePlanPrompt(dto),
+        history: [],
+        message: JSON.stringify({
+          courseTitle: dto.courseTitle,
+          subject: dto.subject,
+          topics: dto.topics,
+          difficultyLevel: dto.difficultyLevel,
+        }),
+        maxTokens: 1800 + dto.lessonCount * 200,
       },
+      coursePlanOutput(dto.lessonCount),
     );
-
-    const topics = this.normalizePlanTopics(payload.topics, fallbackTopics, dto.lessonCount);
+    const { topics } = payload;
 
     await this.auditService.log({
       actorId: actor.sub,
@@ -736,12 +531,9 @@ export class AiService {
     });
 
     return {
-      courseTitle: this.normalizeText(payload.courseTitle, dto.courseTitle),
-      subject: this.normalizeText(payload.subject, dto.subject?.trim() || ''),
-      difficultyLevel: this.normalizeText(
-        payload.difficultyLevel,
-        dto.difficultyLevel?.trim() || '',
-      ),
+      courseTitle: payload.courseTitle,
+      subject: payload.subject ?? dto.subject?.trim() ?? '',
+      difficultyLevel: payload.difficultyLevel ?? dto.difficultyLevel?.trim() ?? '',
       topics,
     };
   }
@@ -763,24 +555,27 @@ export class AiService {
         .join('\n'),
     );
 
-    const payload = await this.generateStructuredJson<{
-      topic?: unknown;
-      warnings?: string[];
-    }>(
-      this.promptTemplatesService.buildTeacherCourseTopicContentPrompt(dto),
-      `Mavzu uchun kontent tayyorlang: ${dto.topic.title}`,
-      `${dto.topic.title} uchun AI kontent`,
+    const questionCount = dto.questionCount ?? 5;
+    const { value } = await this.generateStructured(
       {
-        timeoutMs: 45_000,
-        maxRetries: 2,
+        systemInstruction: this.promptTemplatesService.buildTeacherCourseTopicContentPrompt(dto),
+        history: [],
+        message: JSON.stringify({
+          courseTitle: dto.courseTitle,
+          subject: dto.subject,
+          lessonCount: dto.lessonCount,
+          topic: dto.topic,
+          difficultyLevel: dto.difficultyLevel,
+        }),
+        maxTokens: 5000 + (dto.includeTest ? questionCount * 420 : 0),
       },
+      courseTopicOutput(Boolean(dto.includeTest), questionCount),
     );
-
-    const topic = this.normalizeGeneratedTopic(payload.topic ?? payload, dto.topic, {
-      includeTest: dto.includeTest,
-      questionCount: dto.questionCount,
-    });
-    const warnings = [...(payload.warnings ?? []), ...(topic.warnings ?? [])];
+    const topic = {
+      ...value.topic,
+      test: value.topic.test ? normalizeTest(value.topic.test) : null,
+    };
+    const warnings: string[] = [];
 
     await this.auditService.log({
       actorId: actor.sub,
@@ -805,22 +600,31 @@ export class AiService {
   async generateTeacherTest(actor: AuthenticatedUser, dto: GenerateAiTestDto) {
     await this.coursesService.assertTeacherCourseAccess(dto.courseId, actor);
 
-    const payload = await this.generateStructuredJson<{
-      test?: Record<string, unknown>;
-      title?: string;
-      description?: string;
-      questions?: unknown[];
-    }>(
-      this.promptTemplatesService.buildTeacherTestPrompt(dto),
-      dto.sourceText,
-      'AI test drafti',
+    this.aiSafetyService.validatePrompt(
+      [dto.title, dto.description, dto.sourceText, dto.difficultyLevel].filter(Boolean).join('\n'),
+    );
+    const { value, result } = await this.generateStructured(
       {
-        timeoutMs: 45_000,
-        maxRetries: 2,
+        systemInstruction: this.promptTemplatesService.buildTeacherTestPrompt(dto),
+        history: [],
+        message: JSON.stringify({
+          title: dto.title,
+          description: dto.description,
+          sourceText: dto.sourceText,
+          difficultyLevel: dto.difficultyLevel,
+        }),
+        maxTokens: 1800 + dto.questionCount * 420,
       },
+      teacherTestOutput(dto.questionCount),
     );
 
-    return this.normalizeGeneratedTest(payload.test ?? payload, dto);
+    await this.auditService.log({
+      actorId: actor.sub,
+      action: 'ai.test.generated',
+      entity: AiChat.name,
+      metadata: { questionCount: dto.questionCount, totalTokens: result.usage.totalTokens },
+    });
+    return normalizeTest(value.test);
   }
 
   async createTeacherCourse(actor: AuthenticatedUser, dto: CreateAiCourseDto) {
@@ -835,66 +639,103 @@ export class AiService {
         .join('\n'),
     );
 
-    const generatedTopics = this.normalizeSavedTopics(dto);
-    const warnings: string[] = [];
-    const createdTests: string[] = [];
-    let course: Awaited<ReturnType<typeof this.coursesService.createCourse>> | null = null;
+    let generatedTopics: ReturnType<typeof validateSavedTopics>;
+    try {
+      generatedTopics = validateSavedTopics(
+        dto.selectedTopics,
+        Boolean(dto.includeTest),
+        dto.questionCount ?? 5,
+      );
+    } catch {
+      throw new BadRequestException('Mavzu matni, uyga vazifa yoki test savollarini tekshiring.');
+    }
+    const warnings = generatedTopics.flatMap((topic) => topic.warnings ?? []);
+    const createdTestsCount = generatedTopics.filter((topic) => topic.test).length;
+    const buildKey = `${actor.sub}:${dto.requestId ?? randomUUID()}`;
+    const idFor = (part: string) =>
+      new Types.ObjectId(
+        createHash('sha256').update(`${buildKey}:${part}`).digest('hex').slice(0, 24),
+      );
+    const courseId = idFor('course').toString();
+    const fingerprint = createHash('sha256')
+      .update(
+        JSON.stringify(
+          {
+            title: dto.courseTitle,
+            subject: dto.subject,
+            difficultyLevel: dto.difficultyLevel,
+            includeTest: Boolean(dto.includeTest),
+            questionCount: dto.includeTest ? (dto.questionCount ?? 5) : null,
+            topics: generatedTopics,
+          },
+          (_key, value) =>
+            value && typeof value === 'object' && !Array.isArray(value)
+              ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+              : value,
+        ),
+      )
+      .digest('hex');
 
     try {
-      course = await this.createCourseWithUniqueSlug(
+      await this.coursesService.createCourse(
         {
-          courseTitle: dto.courseTitle,
-          subject: dto.subject,
+          title: dto.courseTitle,
+          slug: `${this.buildSlug(dto.courseTitle).slice(0, 115)}-${courseId}`,
+          description: `${dto.courseTitle} uchun AI yordamida tayyorlangan kurs to‘plami.`,
+          tags: [dto.subject, dto.difficultyLevel].filter(Boolean) as string[],
           difficultyLevel: dto.difficultyLevel,
-          topicCount: generatedTopics.length,
+          estimatedDurationMinutes: generatedTopics.length * 45,
+          locale: 'uz',
           aiGenerated: true,
         },
         actor,
+        { id: idFor('course'), fingerprint },
       );
 
-      for (const [index, topic] of generatedTopics.entries()) {
-        warnings.push(...(topic.warnings ?? []));
+      const course = await this.coursesService.getAiBuildCourse(courseId, actor, fingerprint);
+      if (course.deletedAt) {
+        for (const [index, topic] of generatedTopics.entries()) {
+          const order = index + 1;
+          const module = await this.coursesService.createModule(
+            {
+              courseId,
+              title: topic.title,
+              description: topic.description,
+              content: topic.keyConcepts.length
+                ? `Asosiy tushunchalar: ${topic.keyConcepts.join(', ')}`
+                : topic.description,
+              order,
+              estimatedDurationMinutes: 45,
+              aiGenerated: true,
+            },
+            actor,
+            { id: idFor(`module-${order}`) },
+          );
 
-        const moduleEntity = await this.coursesService.createModule(
-          {
-            courseId: course.id,
-            title: topic.title,
-            description: topic.description,
-            content: topic.keyConcepts.length
-              ? `Asosiy tushunchalar: ${topic.keyConcepts.join(', ')}`
-              : topic.description,
-            order: index + 1,
-            estimatedDurationMinutes: 45,
-            aiGenerated: true,
-          },
-          actor,
-        );
+          await this.coursesService.createLesson(
+            {
+              courseId,
+              moduleId: module.id,
+              title: topic.title,
+              description: topic.description,
+              content: topic.content,
+              homework: topic.homework,
+              order: 1,
+              tags: topic.keyConcepts,
+              difficultyLevel: dto.difficultyLevel,
+              estimatedDurationMinutes: 45,
+              aiGenerated: true,
+            },
+            actor,
+            { id: idFor(`lesson-${order}`) },
+          );
 
-        await this.coursesService.createLesson(
-          {
-            courseId: course.id,
-            moduleId: moduleEntity.id,
-            title: topic.title,
-            description: topic.description,
-            content: topic.content,
-            homework: topic.homework,
-            order: 1,
-            tags: topic.keyConcepts,
-            difficultyLevel: dto.difficultyLevel,
-            estimatedDurationMinutes: 45,
-            aiGenerated: true,
-          },
-          actor,
-        );
-
-        if (dto.includeTest) {
-          if (topic.test?.questions.length) {
-            const createdTest = await this.testsService.create(
+          if (topic.test) {
+            await this.testsService.create(
               {
-                courseId: course.id,
-                moduleId: moduleEntity.id,
-                title: topic.test.title,
-                description: topic.test.description,
+                ...topic.test,
+                courseId,
+                moduleId: module.id,
                 durationMinutes: Math.max(10, (dto.questionCount ?? 5) * 3),
                 attemptsLimit: 1,
                 showCorrectAnswers: false,
@@ -902,63 +743,42 @@ export class AiService {
                 shuffleOptions: true,
                 isPublished: true,
                 aiGenerated: true,
-                questions: topic.test.questions.map((question) => ({
-                  prompt: question.prompt,
-                  options: question.options,
-                  correctOption: question.correctOption,
-                  explanation: question.explanation,
-                })),
               },
               actor,
+              { id: idFor(`test-${order}`) },
             );
-            createdTests.push(createdTest.id);
-          } else {
-            warnings.push(`${topic.title} uchun test savollari yaratilmadi.`);
           }
         }
+
+        await this.testsService.finishAiTests(courseId, actor);
+        if (await this.coursesService.finishAiBuild(courseId, actor)) {
+          await this.auditService.log({
+            actorId: actor.sub,
+            action: 'ai.course.created',
+            entity: 'Course',
+            entityId: courseId,
+            metadata: {
+              topicCount: generatedTopics.length,
+              createdTests: createdTestsCount,
+              warningCount: warnings.length,
+            },
+          });
+        }
       }
+
+      return {
+        courseId,
+        createdTopicsCount: generatedTopics.length,
+        createdTestsCount,
+        warnings,
+        course: await this.coursesService.getCourseById(courseId, actor),
+      };
     } catch (error) {
-      await Promise.all(
-        createdTests.map((testId) =>
-          this.testsService.remove(testId, actor).catch(() => ({ success: false })),
-        ),
-      );
-
-      if (course) {
-        await this.coursesService.archiveCourse(course.id, actor).catch(() => ({ success: false }));
-      }
-
-      if (error instanceof HttpException) {
-        throw error;
-      }
-
+      if (error instanceof HttpException) throw error;
+      this.logger.warn('operation=course_save category=persistence_failure');
       throw new ServiceUnavailableException(
-        'AI kurs mazmuni tayyorlandi, lekin bazaga saqlash bosqichida xatolik yuz berdi. Qayta urinib ko‘ring.',
+        'AI kursini saqlab bo‘lmadi. Qoralamani saqlashni qayta sinab ko‘ring.',
       );
     }
-
-    if (!course) {
-      throw new ServiceUnavailableException('AI kursini saqlab bo‘lmadi');
-    }
-
-    await this.auditService.log({
-      actorId: actor.sub,
-      action: 'ai.course.created',
-      entity: 'Course',
-      entityId: course.id,
-      metadata: {
-        topicCount: generatedTopics.length,
-        createdTests: createdTests.length,
-        warningCount: warnings.length,
-      },
-    });
-
-    return {
-      courseId: course.id,
-      createdTopicsCount: generatedTopics.length,
-      createdTestsCount: createdTests.length,
-      warnings,
-      course: await this.coursesService.getCourseById(course.id, actor),
-    };
   }
 }

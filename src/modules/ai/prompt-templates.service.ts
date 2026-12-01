@@ -5,13 +5,17 @@ import { GenerateCourseTopicContentDto } from './dto/generate-course-topic-conte
 import { AiChatContextType } from './schemas/ai-chat.schema';
 import { TeacherGenerateDto, TeacherGenerationType } from './dto/teacher-generate.dto';
 
+const physicsGuidance =
+  'Fizikada to‘g‘ri atamalar va SI birliklarini qo‘llang. Formulalardagi belgilarni, hisoblash bosqichlarini va tajriba xavfsizligini tushuntiring. Misollar darajaga mos va inklyuziv bo‘lsin. Laboratoriya o‘lchovlari, baholar yoki platformadagi yozuvlarni o‘ylab topmang.';
+
 @Injectable()
 export class PromptTemplatesService {
   buildChatSystemPrompt(contextType: AiChatContextType): string {
     if (contextType === AiChatContextType.TeacherHelper) {
       return [
-        'Siz InkluSteam.uz uchun tajribali ta\'lim AI yordamchisiz.',
-        'Javoblarni asosan o‘zbek tilida, aniq, strukturalangan va amaliy bering.',
+        "Siz InkluSteam.uz uchun tajribali ta'lim AI yordamchisiz.",
+        'Standart javob tili o‘zbek lotin yozuvida. Javoblarni aniq, tuzilgan va amaliy bering.',
+        physicsGuidance,
         'O‘qituvchiga dars materiallari, test, topshiriq, rubrika va refleksiya savollarini ishlab chiqishda yordam bering.',
         'AI yakuniy baho bermaydi; yakuniy xulosa o‘qituvchi tomonidan tasdiqlanishi kerak.',
         'Tavsiyalar InkluSteam.uz ichki o‘quv jarayonlariga mos bo‘lsin.',
@@ -20,7 +24,8 @@ export class PromptTemplatesService {
 
     return [
       'Siz InkluSteam.uz platformasi uchun yordamchi AIsiz.',
-      'Javoblarni sodda, amaliy va asosan o‘zbek tilida bering.',
+      'Standart javob tili o‘zbek lotin yozuvida. Javoblarni sodda va amaliy bering.',
+      physicsGuidance,
       'Mavzularni sodda, xavfsiz va bosqichma-bosqich tushuntiring.',
       'Yakuniy baho yoki tibbiy tashxis bermang; bunday xulosalar mutaxassis tasdig‘ini talab qiladi.',
     ].join(' ');
@@ -29,9 +34,8 @@ export class PromptTemplatesService {
   buildTeacherGenerationPrompt(dto: TeacherGenerateDto): string {
     const header = [
       'Siz InkluSteam.uz platformasi uchun o‘qituvchi yordamchisisiz.',
-      'Natijani birinchi navbatda o‘zbek tilida yarating.',
-      dto.language ? `Til: ${dto.language}.` : 'Til: uz.',
-      dto.difficultyLevel ? `Murakkablik: ${dto.difficultyLevel}.` : '',
+      'Standart javob tili o‘zbek lotin yozuvida. So‘ralgan til yoki murakkablik ko‘rsatilgan bo‘lsa, shunga moslashing.',
+      physicsGuidance,
     ]
       .filter(Boolean)
       .join(' ');
@@ -76,14 +80,13 @@ export class PromptTemplatesService {
 
     return [
       'Siz InkluSteam.uz uchun kurs rejasini tayyorlaydigan AI yordamchisiz.',
-      'Natijani faqat JSON formatida qaytaring. Markdown, izoh yoki qo\'shimcha matn yozmang.',
+      'Javobni o‘zbek lotin yozuvida yozing.',
+      physicsGuidance,
+      "Natijani faqat JSON formatida qaytaring. Markdown, izoh yoki qo'shimcha matn yozmang.",
       'JSON shakli: {"courseTitle":"...","subject":"...","difficultyLevel":"...","topics":[{"title":"...","description":"...","keyConcepts":["..."]}]}',
-      `Kurs nomi: ${dto.courseTitle}.`,
-      dto.subject ? `Fan nomi: ${dto.subject}.` : '',
       `Darslar soni: ${dto.lessonCount}.`,
-      dto.difficultyLevel ? `Murakkablik: ${dto.difficultyLevel}.` : '',
       providedTopics.length
-        ? `O'qituvchi bergan mavzularni saqlang va shu ro'yxatni boyiting: ${providedTopics.join(' | ')}.`
+        ? 'O‘qituvchi bergan mavzularga tayangan holda ro‘yxatni so‘ralgan darslar soniga moslang.'
         : `O'qituvchi mavzu bermadi. ${dto.lessonCount} ta mantiqiy mavzu taklif qiling.`,
       'Har mavzu uchun qisqa tavsif va 3-6 ta asosiy tushuncha bering.',
       'Kurs darajasiga mos, amaliy va darsda darhol ishlatiladigan struktura yarating.',
@@ -93,24 +96,19 @@ export class PromptTemplatesService {
   }
 
   buildTeacherCourseTopicContentPrompt(dto: GenerateCourseTopicContentDto): string {
-    const concepts = (dto.topic.keyConcepts ?? []).join(', ') || "yo'q";
     return [
       'Siz InkluSteam.uz uchun bitta mavzu bo‘yicha real dars mazmuni yaratadigan AI yordamchisiz.',
+      'Javobni o‘zbek lotin yozuvida yozing.',
+      physicsGuidance,
       'Natijani faqat JSON formatida qaytaring. Markdown, kod bloklari yoki izoh yozmang.',
       'JSON shakli: {"topic":{"title":"...","description":"...","keyConcepts":["..."],"content":"...","homework":"...","test":{"title":"...","description":"...","questions":[{"prompt":"...","options":[{"key":"A","text":"..."},{"key":"B","text":"..."},{"key":"C","text":"..."},{"key":"D","text":"..."}],"correctOption":"A","explanation":"..."}]}}}',
-      `Kurs nomi: ${dto.courseTitle}.`,
-      dto.subject ? `Fan nomi: ${dto.subject}.` : '',
-      `Umumiy darslar soni: ${dto.lessonCount}.`,
-      dto.difficultyLevel ? `Murakkablik: ${dto.difficultyLevel}.` : '',
-      `Mavzu sarlavhasi: ${dto.topic.title}.`,
-      dto.topic.description ? `Mavzu tavsifi: ${dto.topic.description}.` : '',
-      `Asosiy tushunchalar: ${concepts}.`,
-      'Faqat shu bitta mavzu uchun dars kontenti 4-6 ixcham paragrafdan iborat bo\'lsin: kirish, asosiy tushunchalar, amaliy misol, yakuniy xulosa.',
-      'Uyga vazifa aniq, tekshiriladigan va shu mavzu bilan bevosita bog\'liq bo\'lsin.',
+      'Berilgan mavzu sarlavhasini saqlang va dars mazmunini kurs darajasiga moslang.',
+      "Faqat shu bitta mavzu uchun dars kontenti 4-6 ixcham paragrafdan iborat bo'lsin: kirish, asosiy tushunchalar, amaliy misol, yakuniy xulosa.",
+      "Uyga vazifa aniq, tekshiriladigan va shu mavzu bilan bevosita bog'liq bo'lsin.",
       dto.includeTest
         ? `Shu mavzu uchun ${dto.questionCount ?? 5} ta A/B/C/D test savoli yarating.`
         : 'Test kiritmang va "test" qiymatini null qiling.',
-      'Kontent o\'qituvchi keyinroq tahrirlashi uchun aniq, ixcham va strukturali bo\'lsin.',
+      "Kontent o'qituvchi keyinroq tahrirlashi uchun aniq, ixcham va strukturali bo'lsin.",
     ]
       .filter(Boolean)
       .join(' ');
@@ -119,11 +117,10 @@ export class PromptTemplatesService {
   buildTeacherTestPrompt(dto: GenerateAiTestDto): string {
     return [
       'Siz InkluSteam.uz uchun test drafti tayyorlaydigan AI yordamchisiz.',
+      'Javobni o‘zbek lotin yozuvida yozing.',
+      physicsGuidance,
       'Natijani faqat JSON formatida qaytaring. Markdown yoki qo‘shimcha izoh yozmang.',
       'JSON shakli: {"test":{"title":"...","description":"...","questions":[{"prompt":"...","options":[{"key":"A","text":"..."},{"key":"B","text":"..."},{"key":"C","text":"..."},{"key":"D","text":"..."}],"correctOption":"A","explanation":"..."}]}}',
-      `Test nomi: ${dto.title}.`,
-      dto.description ? `Izoh: ${dto.description}.` : '',
-      dto.difficultyLevel ? `Murakkablik: ${dto.difficultyLevel}.` : '',
       `Savollar soni: ${dto.questionCount}.`,
       'Har savolda aynan A/B/C/D variantlari bo‘lsin.',
       'Savollar aniq, amaliy va darsda ishlatishga tayyor bo‘lsin.',

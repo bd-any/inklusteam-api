@@ -7,6 +7,7 @@ import {
   SwaggerModule,
 } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { json } from 'express';
 import { join } from 'path';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -31,6 +32,10 @@ async function bootstrap(): Promise<void> {
   });
 
   app.setGlobalPrefix('api');
+  const aiCourseJson = json({ limit: '4mb' });
+  app.use('/api/ai/teacher/courses/create', (...args: Parameters<typeof aiCourseJson>) =>
+    aiCourseJson(...args),
+  );
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

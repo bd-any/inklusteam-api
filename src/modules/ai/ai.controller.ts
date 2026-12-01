@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator';
@@ -18,6 +19,12 @@ import { TeacherSummaryDto } from './dto/teacher-summary.dto';
 import { TeacherContentDto } from './dto/teacher-content.dto';
 import { AiSettingsTestDto } from './dto/ai-settings-test.dto';
 import { TeacherGenerateDto } from './dto/teacher-generate.dto';
+
+function clientSignal(response: Response) {
+  const abort = new AbortController();
+  response.once('close', () => abort.abort());
+  return abort.signal;
+}
 
 @ApiTags('AI')
 @ApiBearerAuth()
@@ -51,8 +58,12 @@ export class AiController {
   @Post('chat')
   @Throttle({ ai: { limit: 20, ttl: 60_000 } })
   @ApiOperation({ summary: 'Teacher/admin AI helper chat' })
-  chat(@CurrentUser() user: AuthenticatedUser, @Body() dto: StudentChatDto) {
-    return this.aiService.chat(user, dto);
+  chat(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: StudentChatDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.aiService.chat(user, dto, clientSignal(response));
   }
 
   @Roles(Role.Teacher, Role.Admin, Role.Student)
@@ -68,6 +79,13 @@ export class AiController {
   @ApiOperation({ summary: 'List AI helper chat sessions' })
   listChats(@CurrentUser() user: AuthenticatedUser) {
     return this.aiService.listChats(user);
+  }
+
+  @Roles(Role.Student)
+  @Get('usage')
+  @ApiOperation({ summary: 'Get the current student AI chat allowance' })
+  getUsage(@CurrentUser() user: AuthenticatedUser) {
+    return this.aiService.getStudentUsage(user);
   }
 
   @Roles(Role.Teacher, Role.Admin, Role.Student)
@@ -88,8 +106,9 @@ export class AiController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', MongooseObjectIdPipe) id: string,
     @Body() dto: SendChatMessageDto,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.aiService.sendMessage(id, user, dto);
+    return this.aiService.sendMessage(id, user, dto, clientSignal(response));
   }
 
   @Roles(Role.Teacher, Role.Admin)
@@ -137,10 +156,7 @@ export class AiController {
   @Post('teacher/tests/generate')
   @Throttle({ ai: { limit: 12, ttl: 60_000 } })
   @ApiOperation({ summary: 'Generate structured AI test draft' })
-  generateTeacherTest(
-    @CurrentUser() user: AuthenticatedUser,
-    @Body() dto: GenerateAiTestDto,
-  ): Promise<Record<string, unknown>> {
+  generateTeacherTest(@CurrentUser() user: AuthenticatedUser, @Body() dto: GenerateAiTestDto) {
     return this.aiService.generateTeacherTest(user, dto);
   }
 

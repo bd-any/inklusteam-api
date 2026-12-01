@@ -54,8 +54,8 @@ export default () => ({
   },
   throttling: {
     auth: {
-      ttl: Number(process.env.AUTH_RATE_LIMIT_TTL ?? 60),
-      limit: Number(process.env.AUTH_RATE_LIMIT_LIMIT ?? 10),
+      ttl: Number(process.env.AUTH_RATE_LIMIT_TTL ?? 5),
+      limit: Number(process.env.AUTH_RATE_LIMIT_LIMIT ?? 200),
     },
     ai: {
       ttl: Number(process.env.AI_RATE_LIMIT_TTL ?? 60),
@@ -63,25 +63,12 @@ export default () => ({
     },
   },
   ai: {
-    provider: process.env.AI_PROVIDER ?? 'openrouter',
+    provider: 'openai',
+    dailyLimit: Number(process.env.AI_DAILY_LIMIT ?? 50),
   },
-  openRouter: {
-    apiKey: process.env.OPENROUTER_API_KEY ?? '',
-    model: process.env.OPENROUTER_MODEL ?? 'openai/gpt-oss-120b:free',
-    baseUrl: process.env.OPENROUTER_BASE_URL ?? 'https://openrouter.ai/api/v1',
-    httpReferer: process.env.OPENROUTER_HTTP_REFERER ?? 'https://inklusteam.uz',
-    appTitle: process.env.OPENROUTER_APP_TITLE ?? 'InkluSteam.uz',
-    timeoutMs: Number(process.env.OPENROUTER_TIMEOUT_MS ?? 90000),
-  },
-  gemini: {
-    provider: process.env.GEMINI_PROVIDER ?? 'auto',
-    apiKey: process.env.GEMINI_API_KEY ?? '',
-    model: process.env.GEMINI_MODEL ?? 'gemini-2.5-flash',
-    baseUrl:
-      process.env.GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta',
-    timeoutMs: Number(process.env.GEMINI_TIMEOUT_MS ?? 20000),
-    vertexProjectId: process.env.GEMINI_VERTEX_PROJECT_ID ?? '',
-    vertexLocation: process.env.GEMINI_VERTEX_LOCATION ?? 'us-central1',
-    vertexBaseUrl: process.env.GEMINI_VERTEX_BASE_URL ?? '',
+  openai: {
+    apiKey: process.env.OPENAI_API_KEY ?? '',
+    model: process.env.OPENAI_MODEL ?? 'gpt-6-luna',
+    timeoutMs: Number(process.env.OPENAI_TIMEOUT_MS ?? 75000),
   },
 });

@@ -6,6 +6,9 @@ export interface AiGenerateInput {
   maxRetries?: number;
   maxTokens?: number;
   temperature?: number;
+  operation?: string;
+  signal?: AbortSignal;
+  schema?: { name: string; definition: Record<string, unknown> };
 }
 
 export interface AiGenerateResult {
@@ -18,4 +21,4 @@ export interface AiGenerateResult {
   };
 }
 
-export type AiProviderName = 'openrouter' | 'gemini' | 'auto';
+export type AiProviderName = 'openai';

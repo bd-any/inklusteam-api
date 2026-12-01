@@ -52,6 +52,9 @@ export class Course extends BaseSchema {
 
   @Prop({ default: false })
   aiGenerated!: boolean;
+
+  @Prop({ select: false })
+  aiBuildFingerprint?: string;
 }
 
 export const CourseSchema = SchemaFactory.createForClass(Course);

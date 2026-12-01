@@ -50,8 +50,8 @@ import { PlatformModule } from './modules/platform/platform.module';
         },
         {
           name: 'auth',
-          ttl: configService.get<number>('throttling.auth.ttl', 60) * 1000,
-          limit: configService.get<number>('throttling.auth.limit', 10),
+          ttl: configService.get<number>('throttling.auth.ttl', 5) * 1000,
+          limit: configService.get<number>('throttling.auth.limit', 200),
         },
         {
           name: 'ai',
